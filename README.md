@@ -83,10 +83,10 @@ never taken from a token):
 
 ```go
 verifier := &jwt.Verifier{
-	Keys:     &jwkhttp.Keys{URL: "https://issuer.example/jwks"},
+	Keys:       &jwkhttp.Keys{URL: "https://issuer.example/jwks"},
 	Algorithms: []jwa.Algorithm{jwa.Ed25519},
-	Issuer:   "https://issuer.example",
-	Audience: "https://api.example",
+	Issuer:     "https://issuer.example",
+	Audience:   "https://api.example",
 }
 ```
 

@@ -36,8 +36,7 @@ const (
 
 // DefaultAlgorithms are the algorithms accepted when [Verifier.Algorithms]
 // is nil. List [jwa.Ed25519] and ML-DSA algorithms explicitly.
-// HMAC algorithms must be
-// listed in [Verifier.Algorithms] explicitly, and "none" is never accepted.
+// HMAC also requires explicit opt-in. "none" is never accepted.
 var DefaultAlgorithms = []jwa.Algorithm{
 	jwa.ES256, jwa.ES384, jwa.ES512,
 	jwa.EdDSA,

@@ -41,8 +41,8 @@ import (
 // Key returns a fresh private key suited to the signature algorithm alg: a
 // 2048-bit RSA key for RS256, RS384, RS512, PS256, PS384 and PS512; the
 // matching curve for ES256 (P-256), ES384 (P-384) and ES512 (P-521), an
-// Ed25519 key for EdDSA, or an ML-DSA key with the matching parameter set
-// on supported Go 1.27+ builds. Call Public for the verification key.
+// Ed25519 key for Ed25519 or EdDSA, or an ML-DSA key with the matching
+// parameter set on supported Go 1.27+ builds. Call Public for the verification key.
 //
 // Key fails the test for a symmetric or unknown algorithm; use [Secret] for
 // HMAC.
@@ -64,7 +64,7 @@ func Key(t testing.TB, alg jwa.Algorithm) crypto.Signer {
 		key, err = ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
 	case jwa.MLDSA44, jwa.MLDSA65, jwa.MLDSA87:
 		key, err = akp.GenerateKey(string(alg))
-	case jwa.EdDSA:
+	case jwa.Ed25519, jwa.EdDSA:
 		_, key, err = ed25519.GenerateKey(rand.Reader)
 	default:
 		t.Fatalf("josetest.Key: no asymmetric signing key for %q", string(alg))
@@ -108,8 +108,9 @@ func Secret(t testing.TB, alg jwa.Algorithm) []byte {
 
 // Token returns a compact JWT carrying claims, signed with key. The algorithm
 // is the conventional one for the key, as chosen by [jwa.ForKey] (RSA gets
-// PS256), and the "typ" is "JWT". Token sets no claim of its own, so add "exp"
-// and the rest yourself if the code under test requires them.
+// PS256 and Ed25519 gets EdDSA), and the "typ" is "JWT". To select a
+// different identifier, use [jwt.New] directly. Token sets no claim of its
+// own, so add "exp" and the rest yourself if the code under test requires them.
 //
 // Token fails the test if key cannot sign.
 func Token(t testing.TB, key crypto.Signer, claims jwt.ClaimsSet) string {

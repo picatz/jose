@@ -49,7 +49,7 @@ func TestKeyMatchesAlgorithm(t *testing.T) {
 		{jwa.RS256, 2048}, {jwa.RS384, 2048}, {jwa.RS512, 2048},
 		{jwa.PS256, 2048}, {jwa.PS384, 2048}, {jwa.PS512, 2048},
 		{jwa.ES256, 256}, {jwa.ES384, 384}, {jwa.ES512, 521},
-		{jwa.EdDSA, 0},
+		{jwa.EdDSA, 0}, {jwa.Ed25519, 0},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.alg), func(t *testing.T) {
@@ -64,7 +64,7 @@ func TestKeyMatchesAlgorithm(t *testing.T) {
 					t.Fatalf("curve bits = %d, want %d", k.Curve.Params().BitSize, tt.bits)
 				}
 			case ed25519.PrivateKey:
-				if tt.alg != jwa.EdDSA {
+				if tt.alg != jwa.EdDSA && tt.alg != jwa.Ed25519 {
 					t.Fatalf("got Ed25519 for %s", tt.alg)
 				}
 			default:
