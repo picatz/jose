@@ -503,3 +503,42 @@ func TestParseJSONRecipientLimit(t *testing.T) {
 		}
 	}
 }
+
+// RFC 7516 §5.1 step 14 includes a period when the aad member is present,
+// even when its value is empty.
+func TestJSONEmptyAAD(t *testing.T) {
+	key := make([]byte, 32)
+	rand.Read(key)
+	protected := header.Parameters{header.Algorithm: jwa.Direct, header.EncryptionAlgorithm: jwa.A256GCM}
+	d := jwe.Decrypter{Key: key, Algorithms: []jwa.Algorithm{jwa.Direct}, Encryptions: []jwa.ContentEncryption{jwa.A256GCM}}
+	for _, aad := range [][]byte{nil, {}, []byte("context")} {
+		msg, err := jwe.EncryptJSON(protected, nil, []byte("message"), aad, jwe.RecipientKey{Key: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, serialize := range map[string]func() ([]byte, error){"general": msg.General, "flattened": msg.Flattened} {
+			wire, err := serialize()
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := jwe.ParseJSON(wire)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (parsed.AAD == nil) != (aad == nil) || !bytes.Equal(parsed.AAD, aad) {
+				t.Fatalf("%s: got AAD %#v, want %#v", name, parsed.AAD, aad)
+			}
+			if got, _, err := d.DecryptJSON(parsed); err != nil || string(got) != "message" {
+				t.Fatalf("%s: got %q, %v", name, got, err)
+			}
+			if parsed.AAD == nil {
+				parsed.AAD = []byte{}
+			} else {
+				parsed.AAD = nil
+			}
+			if _, _, err := d.DecryptJSON(parsed); !errors.Is(err, jwe.ErrDecryption) {
+				t.Fatalf("%s: changing AAD presence: %v", name, err)
+			}
+		}
+	}
+}
