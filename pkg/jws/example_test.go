@@ -93,8 +93,9 @@ func ExampleNew_unsecured() {
 // ExampleSignJSON signs one payload for two verifiers and checks it the way
 // a receiver holding only one of the keys would.
 func ExampleSignJSON() {
-	current := []byte("current-key-of-at-least-32-bytes")
-	next := []byte("next-key-also-at-least-32-bytes!")
+	current, next := make([]byte, 32), make([]byte, 32)
+	rand.Read(current)
+	rand.Read(next)
 
 	signed, err := jws.SignJSON([]byte(`{"hello":"world"}`),
 		jws.JSONSigner{Protected: jws.Header{header.Algorithm: jwa.HS256, header.KeyID: "current"}, Key: current},
@@ -112,7 +113,7 @@ func ExampleSignJSON() {
 	if err != nil {
 		panic(err)
 	}
-	index, err := received.Verify(next)
+	index, err := received.Verify(next, jwa.HS256)
 	if err != nil {
 		panic(err)
 	}
@@ -125,7 +126,8 @@ func ExampleSignJSON() {
 // A detached JWS leaves the payload out of the token, so the content can
 // travel on its own, here signed as is with "b64": false (RFC 7797).
 func ExampleParseDetached() {
-	key := []byte("example-hs256-secret-of-32-bytes")
+	key := make([]byte, 32)
+	rand.Read(key)
 	body := []byte(`{"amount":"10.00"}`)
 
 	signed, err := jws.New(jws.Header{
@@ -153,7 +155,8 @@ func ExampleParseDetached() {
 // Appendix F), so large or already-transported content is not sent twice.
 // The receiver supplies the payload to [jws.ParseDetached].
 func ExampleSignature_Detached() {
-	key := []byte("example-hs256-secret-of-32-bytes")
+	key := make([]byte, 32)
+	rand.Read(key)
 	content := []byte("a large document sent separately")
 
 	signed, err := jws.New(jws.Header{header.Algorithm: jwa.HS256}, content, key)
@@ -164,8 +167,6 @@ func ExampleSignature_Detached() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(token)
-
 	received, err := jws.ParseDetached(token, content)
 	if err != nil {
 		panic(err)
@@ -173,10 +174,12 @@ func ExampleSignature_Detached() {
 	fmt.Println("verified:", received.Verify(key) == nil)
 
 	// A different payload does not verify.
-	other, _ := jws.ParseDetached(token, []byte("a different document"))
+	other, err := jws.ParseDetached(token, []byte("a different document"))
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println("tampered:", errors.Is(other.Verify(key), jws.ErrSignature))
 	// Output:
-	// eyJhbGciOiJIUzI1NiJ9..ChpjPdfOblqqHxheocvJtMC8QEB45LV0vDrqCDtAwSU
 	// verified: true
 	// tampered: true
 }

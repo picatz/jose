@@ -1,6 +1,7 @@
 package header_test
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/picatz/jose/pkg/header"
@@ -15,4 +16,16 @@ func ExampleGet() {
 	}
 	fmt.Println(kid)
 	// Output: signing-1
+}
+
+// A missing optional field and an incorrectly typed field are different errors.
+func ExampleGet_errors() {
+	h := header.Parameters{header.KeyID: 42}
+	_, err := header.Get[string](h, header.ContentType)
+	fmt.Println(errors.Is(err, header.ErrParameterNotFound))
+	_, err = header.Get[string](h, header.KeyID)
+	fmt.Println(errors.Is(err, header.ErrInvalidParameterType))
+	// Output:
+	// true
+	// true
 }

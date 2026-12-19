@@ -10,13 +10,16 @@ import (
 
 // RFC 8037 Appendix A.2 and A.3: the thumbprint of an Ed25519 public key.
 func ExampleFromPublicKey() {
-	x, _ := jwk.PublicKey(jwk.Key{
+	x, err := jwk.PublicKey(jwk.Key{
 		jwk.KeyType: jwk.KeyTypeOKP,
 		jwk.Curve:   jwk.CurveEd25519,
 		jwk.X:       "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
 	})
+	if err != nil {
+		panic(err)
+	}
 
-	jkt, err := thumbprint.FromPublicKey(x.(ed25519.PublicKey))
+	jkt, err := thumbprint.FromPublicKey(x)
 	if err != nil {
 		fmt.Println(err)
 		return

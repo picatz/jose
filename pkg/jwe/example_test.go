@@ -3,6 +3,7 @@ package jwe_test
 import (
 	"crypto/ecdh"
 	"crypto/rand"
+	"errors"
 	"fmt"
 
 	"github.com/picatz/jose/pkg/header"
@@ -43,7 +44,8 @@ func Example() {
 // A Decrypter holds the recipient's key and the policy for what it accepts.
 // Anything outside the policy is refused before any key is used.
 func ExampleDecrypter() {
-	key := []byte("0123456789abcdef") // 16 bytes: A128KW
+	key := make([]byte, 16) // A128KW
+	rand.Read(key)
 
 	compact, err := jwe.Encrypt(header.Parameters{
 		header.Algorithm:           jwa.A128KW,
@@ -55,26 +57,30 @@ func ExampleDecrypter() {
 
 	plaintext, _, err := jwe.Decrypter{
 		Key:        key,
-		Algorithms: []jwa.Algorithm{jwa.A128KW},
+		Algorithms: []jwa.Algorithm{jwa.A128KW}, Encryptions: []jwa.ContentEncryption{jwa.A128GCM},
 	}.Decrypt(compact)
-	fmt.Println(string(plaintext), err)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(string(plaintext))
 
 	// A Decrypter that only expects ECDH-ES refuses the message.
 	_, _, err = jwe.Decrypter{
 		Key:        key,
 		Algorithms: []jwa.Algorithm{jwa.ECDHES},
 	}.Decrypt(compact)
-	fmt.Println(err)
+	fmt.Println(errors.Is(err, jwe.ErrNotAllowed))
 	// Output:
-	// hello <nil>
-	// jwe: algorithm not allowed: "A128KW"
+	// hello
+	// true
 }
 
 // EncryptJSON encrypts once for several recipients, each with their own key
 // and key management algorithm. Each recipient decrypts with their own
 // Decrypter, and DecryptJSON reports which recipient entry opened.
 func ExampleEncryptJSON() {
-	shared := []byte("0123456789abcdef")
+	shared := make([]byte, 16)
+	rand.Read(shared)
 	bob, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
 		panic(err)
@@ -97,8 +103,8 @@ func ExampleEncryptJSON() {
 	}
 
 	for _, d := range []jwe.Decrypter{
-		{Key: shared, Algorithms: []jwa.Algorithm{jwa.A128KW}}, // a []byte key names its algorithms
-		{Key: bob},
+		{Key: shared, Algorithms: []jwa.Algorithm{jwa.A128KW}, Encryptions: []jwa.ContentEncryption{jwa.A128GCM}}, // a []byte key names its algorithms
+		{Key: bob, Algorithms: []jwa.Algorithm{jwa.ECDHESA128KW}, Encryptions: []jwa.ContentEncryption{jwa.A128GCM}},
 	} {
 		received, err := jwe.ParseJSON(wire)
 		if err != nil {
