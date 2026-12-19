@@ -5,6 +5,24 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+### Signing and reading JWTs
+
+- Select `jwa.Ed25519` explicitly for RFC 9864. Existing `jwa.EdDSA`
+  tokens, `jwa.ForKey` and verifier defaults keep their previous behavior.
+  The two algorithm identifiers are distinct.
+- `jwt.Get[T]` reads a claim without converting it. Use `errors.Is` to
+  distinguish `jwt.ErrClaimNotFound` from `jwt.ErrClaims`. The new
+  `ClaimsSet.Audiences` method returns a fresh slice for either form of `aud`.
+- The [Quickstart](README.md#quickstart) now runs as a tested Go example.
+  The optional [josevet](tools) module flags unchecked type assertions and
+  suggests named constants for claim and header keys on Go 1.26+.
+
+### Experimental JWE
+
+- Go 1.26+ builds include [x/jwehpke](x/jwehpke) for single-recipient
+  HPKE with classical, ML-KEM and hybrid suites. Its wire format and API
+  may change as the IETF drafts evolve.
+
 ### Post-quantum signatures
 
 - Go 1.27+ builds support RFC 9964 ML-DSA-44, ML-DSA-65 and ML-DSA-87
