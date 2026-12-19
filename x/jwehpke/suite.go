@@ -38,7 +38,8 @@ type params struct {
 	cekSize int
 }
 
-// Tables 1 and 2. Only the listed algorithms have a Key Encryption form.
+// Tables 1 and 2 of hpke-encrypt and Tables 1–4 of hpke-pq-pqt.
+// Only the listed algorithms have a Key Encryption form.
 func (s Suite) params() (params, error) {
 	var p params
 	if !utf8.ValidString(s.KeyID) {
@@ -57,6 +58,16 @@ func (s Suite) params() (params, error) {
 		p.kem, p.kdf, p.aead = hpke.DHKEM(ecdh.X25519()), hpke.HKDFSHA256(), hpke.ChaCha20Poly1305()
 	case "HPKE-7", "HPKE-7-KE":
 		p.kem, p.kdf, p.aead = hpke.DHKEM(ecdh.P256()), hpke.HKDFSHA256(), hpke.AES256GCM()
+	case "HPKE-8", "HPKE-8-KE":
+		p.kem, p.kdf, p.aead = hpke.MLKEM768P256(), hpke.SHAKE256(), hpke.AES256GCM()
+	case "HPKE-9", "HPKE-9-KE":
+		p.kem, p.kdf, p.aead = hpke.MLKEM768X25519(), hpke.SHAKE256(), hpke.AES256GCM()
+	case "HPKE-10", "HPKE-10-KE":
+		p.kem, p.kdf, p.aead = hpke.MLKEM1024P384(), hpke.SHAKE256(), hpke.AES256GCM()
+	case "HPKE-12", "HPKE-12-KE":
+		p.kem, p.kdf, p.aead = hpke.MLKEM768(), hpke.SHAKE256(), hpke.AES256GCM()
+	case "HPKE-13", "HPKE-13-KE":
+		p.kem, p.kdf, p.aead = hpke.MLKEM1024(), hpke.SHAKE256(), hpke.AES256GCM()
 	default:
 		return params{}, ErrSuite
 	}

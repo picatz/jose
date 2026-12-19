@@ -165,3 +165,44 @@ func TestIntegratedHeaderPolicy(t *testing.T) {
 		}
 	}
 }
+
+func ExampleSuite_EncryptJSON() {
+	key, err := hpke.MLKEM768X25519().GenerateKey()
+	if err != nil {
+		panic(err)
+	}
+	suite := jwehpke.Suite{Algorithm: "HPKE-9-KE", Encryption: jwa.A256GCM}
+	// The context is public. The recipient supplies its own expected value.
+	aad := []byte("application/example")
+	wire, err := suite.EncryptJSON(key.PublicKey(), []byte("hello"), aad)
+	if err != nil {
+		panic(err)
+	}
+	plaintext, err := suite.DecryptJSON(key, wire, aad)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(string(plaintext))
+	// Output: hello
+}
+
+func TestHybridKeyBinding(t *testing.T) {
+	key, err := hpke.MLKEM768X25519().GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := jwehpke.Suite{Algorithm: "HPKE-9"}
+	msg, err := s.Encrypt(key.PublicKey(), []byte("hello"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, alg := range []jwa.Algorithm{"HPKE-3", "HPKE-8", "HPKE-12", "HPKE-11"} {
+		other := jwehpke.Suite{Algorithm: alg}
+		if _, err := other.Encrypt(key.PublicKey(), nil); !errors.Is(err, jwehpke.ErrSuite) {
+			t.Errorf("Encrypt %s: %v", alg, err)
+		}
+		if p, err := other.Decrypt(key, msg); p != nil || !errors.Is(err, jwehpke.ErrSuite) {
+			t.Errorf("Decrypt %s: %v", alg, err)
+		}
+	}
+}

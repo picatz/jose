@@ -97,3 +97,9 @@ func testVectors(t *testing.T, name string, count int, digest string) {
 		})
 	}
 }
+
+// Appendix A, draft-ietf-jose-hpke-pq-pqt-02. The plaintext uses en
+// dashes where the classical vectors use ASCII hyphens.
+func TestPostQuantumVectors(t *testing.T) {
+	testVectors(t, "pq", 10, "f5c3e318a8c09ba078afdf853fcbb871e91844fa444ee8764bacf5dece5bc8b4")
+}
