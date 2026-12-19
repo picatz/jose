@@ -98,7 +98,7 @@ func TestTransportNonceScopeAndRotation(t *testing.T) {
 		return resp, nil
 	})
 	for _, url := range []string{"https://AS.example:443/token", "https://as.example/token", "https://as.example/resource", "https://other.example/token"} {
-		req, err := http.NewRequestWithContext(t.Context(), "POST", url, nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,7 +147,7 @@ func TestTransportNonReplayable(t *testing.T) {
 		h.Set(dpop.NonceHeaderName, "challenge")
 		return &http.Response{StatusCode: 400, Header: h, Body: io.NopCloser(strings.NewReader(`{"error":"use_dpop_nonce"}`))}, nil
 	})
-	req := httptest.NewRequest("POST", "https://as.example/token", strings.NewReader("one shot"))
+	req := httptest.NewRequest(http.MethodPost, "https://as.example/token", strings.NewReader("one shot"))
 	resp, err := tr.RoundTrip(req)
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +175,7 @@ func TestTransportStopsAfterOneRetry(t *testing.T) {
 		h.Set(dpop.NonceHeaderName, []string{"first", "second"}[calls-1])
 		return &http.Response{StatusCode: 401, Header: h, Body: http.NoBody}, nil
 	})
-	req, err := http.NewRequestWithContext(t.Context(), "GET", "https://api.example/data", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://api.example/data", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
