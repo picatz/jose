@@ -391,7 +391,7 @@ func TestKeysFromSetIgnoresUnknownKeyType(t *testing.T) {
 		t.Fatal(err)
 	}
 	good := clone(value, map[string]any{"kid": "sig"})
-	future := jwk.Key{"kty": "AKP", "kid": "pq"}
+	future := jwk.Key{"kty": "future-kty", "kid": "pq"}
 	keys, err := jwt.KeysFromSet(&jwk.Set{Keys: []jwk.Key{future, good}})
 	if err != nil || len(keys) != 1 || keys[0].ID != "sig" {
 		t.Fatalf("unknown kty next to a good key: %+v, %v", keys, err)

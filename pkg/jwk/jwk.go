@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/picatz/jose/internal/akp"
 	"github.com/picatz/jose/internal/strictjson"
 )
 
@@ -30,6 +31,10 @@ const (
 const (
 	// K is the symmetric key value of an "oct" key.
 	K = "k"
+
+	// Pub and Priv are the AKP public key and private seed (RFC 9964 §§3–4).
+	Pub  = "pub"
+	Priv = "priv"
 
 	// Curve is the "crv" member of "EC" and "OKP" keys, such as "P-256".
 	Curve = "crv"
@@ -143,10 +148,8 @@ func (s *Set) checkKeyIDs() error {
 
 // Validate checks that the set has at least one usable key, that no "kid"
 // repeats, and that every key passes [Validate]. As RFC 7517 §5 recommends,
-// a key whose "kty", or "EC" or "OKP" "crv", is a string this package does
-// not know is ignored rather than failing the whole set, so a provider can
-// publish a new key type or curve next to the old ones; any other key must
-// be well formed, and a set with only ignored keys is refused.
+// Validate skips unsupported key types, curves and AKP algorithms.
+// Other keys must be well formed. A set with only ignored keys is refused.
 func (s *Set) Validate() error {
 	if len(s.Keys) == 0 {
 		return fmt.Errorf("%w: no keys", ErrFormat)
@@ -181,6 +184,8 @@ func unrecognized(key Key) bool {
 	}
 	crv, named := key[Curve].(string)
 	switch kty {
+	case KeyTypeAKP:
+		return akp.Unknown(key[Algorithm])
 	case KeyTypeRSA, KeyTypeOct:
 		return false
 	case KeyTypeEC:

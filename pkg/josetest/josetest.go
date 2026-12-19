@@ -30,6 +30,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/picatz/jose/internal/akp"
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
 	"github.com/picatz/jose/pkg/jwk"
@@ -39,9 +40,9 @@ import (
 
 // Key returns a fresh private key suited to the signature algorithm alg: a
 // 2048-bit RSA key for RS256, RS384, RS512, PS256, PS384 and PS512; the
-// matching curve for ES256 (P-256), ES384 (P-384) and ES512 (P-521); and an
-// Ed25519 key for EdDSA. The result is a *rsa.PrivateKey, *ecdsa.PrivateKey or
-// ed25519.PrivateKey, and its Public method gives the verification key.
+// matching curve for ES256 (P-256), ES384 (P-384) and ES512 (P-521), an
+// Ed25519 key for EdDSA, or an ML-DSA key with the matching parameter set
+// on supported Go 1.27+ builds. Call Public for the verification key.
 //
 // Key fails the test for a symmetric or unknown algorithm; use [Secret] for
 // HMAC.
@@ -61,6 +62,8 @@ func Key(t testing.TB, alg jwa.Algorithm) crypto.Signer {
 		key, err = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	case jwa.ES512:
 		key, err = ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	case jwa.MLDSA44, jwa.MLDSA65, jwa.MLDSA87:
+		key, err = akp.GenerateKey(string(alg))
 	case jwa.EdDSA:
 		_, key, err = ed25519.GenerateKey(rand.Reader)
 	default:
