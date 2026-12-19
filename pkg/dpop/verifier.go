@@ -2,6 +2,7 @@ package dpop
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/subtle"
@@ -151,10 +152,7 @@ func invalidf(format string, args ...any) error {
 //
 // https://www.rfc-editor.org/rfc/rfc9449.html#section-4.3
 func (v *Verifier) Verify(ctx context.Context, proof string, req Request) (*Proof, error) {
-	maxSize := v.MaxSize
-	if maxSize == 0 {
-		maxSize = DefaultMaxSize
-	}
+	maxSize := cmp.Or(v.MaxSize, DefaultMaxSize)
 	if len(proof) == 0 || len(proof) > maxSize {
 		return nil, invalidf("proof must be between 1 and %d bytes", maxSize)
 	}
@@ -246,13 +244,8 @@ func (v *Verifier) Verify(ctx context.Context, proof string, req Request) (*Proo
 	if v.Now != nil {
 		now = v.Now
 	}
-	maxAge, leeway := v.MaxAge, v.Leeway
-	if maxAge == 0 {
-		maxAge = DefaultMaxAge
-	}
-	if leeway == 0 {
-		leeway = DefaultLeeway
-	}
+	maxAge := cmp.Or(v.MaxAge, DefaultMaxAge)
+	leeway := cmp.Or(v.Leeway, DefaultLeeway)
 	current := now()
 	if p.IssuedAt.Before(current.Add(-maxAge)) {
 		return nil, invalidf("issued %s ago, beyond the %s limit", current.Sub(p.IssuedAt).Truncate(time.Second), maxAge)

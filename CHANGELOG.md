@@ -17,6 +17,16 @@ Until v1, minor versions may change the API; every change is listed here.
   and verifier, and a fresh-clone run by a non-author
   ([evidence](docs/evidence/reviewed.md)).
 
+### HTTP and DPoP
+
+- `dpophttp.Transport` accepts an optional `NonceStore`. Its default cache
+  keeps up to 64 origin and server-role pairs. It remembers nonces from
+  successful retries, retries only explicit nonce challenges once, and
+  calls `GetBody` only for a replay. With an access token callback it
+  refuses redirects to a different origin before calling the callback.
+- The HTTP helpers enforce single Bearer and DPoP credentials and accept
+  the space separators and token syntax defined by the respective RFCs.
+
 ### Security fixes
 
 - `jwt`: `Verifier` judges `exp`, `nbf` and `iat` only after the signature

@@ -32,7 +32,7 @@ func FuzzBearerToken(f *testing.F) {
 			t.Fatalf("BearerToken() = %q, want one non-empty word", token)
 		}
 		scheme, rest, _ := strings.Cut(value, " ")
-		if !strings.EqualFold(scheme, "Bearer") || rest != token {
+		if !strings.EqualFold(scheme, "Bearer") || strings.TrimLeft(rest, " ") != token {
 			t.Fatalf("BearerToken(%q) = %q, want the part after the Bearer scheme", value, token)
 		}
 		out := &http.Request{Header: http.Header{}}

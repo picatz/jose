@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,25 +13,9 @@ import (
 	"github.com/picatz/jose/pkg/dpop/dpophttp"
 )
 
-// A client Transport attaches a fresh proof to every request and binds it
-// to the access token.
+// A client presents a bound access token. The server looks up the expected
+// key from the token issuer and checks each proof only once.
 func ExampleTransport() {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		proof, err := dpophttp.FromRequest(r)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusUnauthorized)
-			return
-		}
-		token, _ := dpophttp.AccessTokenFromRequest(r)
-		_, err = (&dpop.Verifier{}).Verify(r.Context(), proof, dpop.Request{
-			Method:      r.Method,
-			URI:         "http://" + r.Host + r.URL.Path,
-			AccessToken: token,
-		})
-		fmt.Println("proof verified:", err == nil, "token:", token)
-	}))
-	defer srv.Close()
-
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		panic(err)
@@ -39,16 +24,54 @@ func ExampleTransport() {
 	if err != nil {
 		panic(err)
 	}
-	client := &http.Client{Transport: &dpophttp.Transport{
+
+	// Simulate an issuer's record for a valid opaque token. For a JWT,
+	// verify the access token first and use dpop.BoundThumbprint on its claims.
+	bindings := map[string]string{"access-token": signer.Thumbprint()}
+	verifier := dpop.Verifier{Replay: dpop.NewMemoryReplayCache(1000, nil)}
+	var origin string
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, err := dpophttp.AccessTokenFromRequest(r)
+		if err != nil || bindings[token] == "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		proof, err := dpophttp.FromRequest(r)
+		if err != nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		// Use the configured public origin and preserve encoded path separators.
+		_, err = verifier.Verify(r.Context(), proof, dpop.Request{
+			Method: r.Method, URI: origin + r.URL.EscapedPath(),
+			AccessToken: token, Thumbprint: bindings[token],
+		})
+		if err != nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	origin = "https://" + srv.Listener.Addr().String()
+	srv.StartTLS()
+	defer srv.Close()
+
+	client := srv.Client()
+	client.Transport = &dpophttp.Transport{
+		Base:   client.Transport,
 		Signer: signer,
-		AccessToken: func(*http.Request) (string, error) {
+		AccessToken: func(r *http.Request) (string, error) {
+			if r.URL.Scheme+"://"+r.URL.Host != origin {
+				return "", errors.New("unexpected destination")
+			}
 			return "access-token", nil
 		},
-	}}
-	resp, err := client.Get(srv.URL + "/resource")
+	}
+	resp, err := client.Get(origin + "/resource/a%2Fb")
 	if err != nil {
 		panic(err)
 	}
 	resp.Body.Close()
-	// Output: proof verified: true token: access-token
+	fmt.Println(resp.Status)
+	// Output: 204 No Content
 }
