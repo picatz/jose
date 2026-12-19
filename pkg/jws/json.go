@@ -2,7 +2,6 @@ package jws
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"reflect"
@@ -106,7 +105,7 @@ func SignJSON(payload []byte, signers ...JSONSigner) (*JSON, error) {
 		if alg == jwa.None {
 			return nil, fail(ErrAlgorithm, "signer %d: alg %q cannot sign", index, alg)
 		}
-		protectedJSON, err := json.Marshal(signer.Protected)
+		protectedJSON, err := strictjson.Marshal(signer.Protected)
 		if err != nil {
 			return nil, fail(ErrFormat, "signer %d: marshal protected header: %w", index, err)
 		}
@@ -153,13 +152,7 @@ type jsonWireSig struct {
 	Signature *string        `json:"signature"`
 }
 
-func (entry *jsonWireSig) UnmarshalJSON(data []byte) error {
-	return strictjson.DecodeFields(data, map[string]any{
-		"protected": &entry.Protected,
-		"header":    &entry.Header,
-		"signature": &entry.Signature,
-	})
-}
+var envelope = strictjson.Envelope[jsonWireSig]()
 
 // maxSignatures bounds the signatures of a JSON serialization, so a message
 // cannot make Verify do unbounded work.
@@ -178,22 +171,8 @@ const maxSignatures = 16
 // for each. Detached payloads (RFC 7515 Appendix F) and unencoded payloads
 // (RFC 7797) are not supported.
 func ParseJSON(data []byte) (*JSON, error) {
-	// encoding/json would replace invalid UTF-8 in an unprotected header
-	// with U+FFFD, exposing values that differ from the wire.
-	if !utf8.Valid(data) {
-		return nil, fail(ErrFormat, "JSON serialization is not UTF-8")
-	}
-	if err := strictjson.CheckDuplicates(data); err != nil {
-		return nil, fail(ErrFormat, "invalid JSON serialization: %w", err)
-	}
 	var wire jsonWire
-	if err := strictjson.DecodeFields(data, map[string]any{
-		"payload":    &wire.Payload,
-		"signatures": &wire.Signatures,
-		"protected":  &wire.Protected,
-		"header":     &wire.Header,
-		"signature":  &wire.Signature,
-	}); err != nil {
+	if err := strictjson.Unmarshal(data, &wire, envelope); err != nil {
 		return nil, fail(ErrFormat, "invalid JSON serialization: %w", err)
 	}
 	if wire.Payload == nil {
@@ -342,7 +321,7 @@ func (j *JSON) General() ([]byte, error) {
 		}
 		wire.Signatures = append(wire.Signatures, entry)
 	}
-	return json.Marshal(wire)
+	return strictjson.Marshal(wire)
 }
 
 // Flattened returns the JWS in the flattened JSON Serialization, which
@@ -358,7 +337,7 @@ func (j *JSON) Flattened() ([]byte, error) {
 		return nil, err
 	}
 	payload := j.encodedPayload()
-	return json.Marshal(jsonWire{Payload: &payload, Protected: entry.Protected, Header: entry.Header, Signature: entry.Signature})
+	return strictjson.Marshal(jsonWire{Payload: &payload, Protected: entry.Protected, Header: entry.Header, Signature: entry.Signature})
 }
 
 // Compact returns signature index in the compact serialization. It fails
@@ -413,7 +392,7 @@ func (s JSONSignature) encodedProtected() (string, error) {
 			}
 		}
 	}
-	protectedJSON, err := json.Marshal(s.Protected)
+	protectedJSON, err := strictjson.Marshal(s.Protected)
 	if err != nil {
 		return "", fail(ErrFormat, "marshal protected header: %w", err)
 	}

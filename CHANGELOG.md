@@ -5,6 +5,17 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+### Go 1.27 and JSON
+
+- The core module now requires Go 1.27 with JSON v2 enabled (the default).
+  JOSE decoding uses exact member names and rejects duplicate names and
+  invalid Unicode, including unpaired surrogate escapes. Encoding retains
+  the previous map ordering, escaping and custom marshaler conventions.
+- Compact JWS and JWT reuse the bytes signed, including when a custom JSON
+  marshaler returns different bytes on each call. JWTs refuse unencoded payloads.
+- JWT verification rejects non-string token IDs and numeric overflow.
+  Verification keys accept both Go and JSON arrays of distinct operation names.
+
 ### Signing and reading JWTs
 
 - Select `jwa.Ed25519` explicitly for RFC 9864. Existing `jwa.EdDSA`
@@ -19,7 +30,7 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ### Experimental JWE
 
-- Go 1.26+ builds include [x/jwehpke](x/jwehpke) for single-recipient
+- The module includes [x/jwehpke](x/jwehpke) for single-recipient
   HPKE with classical, ML-KEM and hybrid suites. Its wire format and API
   may change as the IETF drafts evolve.
 

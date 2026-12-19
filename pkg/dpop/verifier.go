@@ -1,7 +1,6 @@
 package dpop
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto"
@@ -12,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
@@ -296,20 +294,9 @@ func (v *Verifier) Verify(ctx context.Context, proof string, req Request) (*Proo
 }
 
 func decodeClaims(payload []byte) (map[string]any, error) {
-	if !utf8.Valid(payload) {
-		return nil, invalidf("claims are not valid UTF-8")
-	}
-	if err := strictjson.CheckDuplicates(payload); err != nil {
-		return nil, invalidf("claims: %v", err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
 	var claims map[string]any
-	if err := decoder.Decode(&claims); err != nil || claims == nil {
+	if err := strictjson.Unmarshal(payload, &claims, strictjson.PreserveNumbers); err != nil || claims == nil {
 		return nil, invalidf("claims are not a JSON object")
-	}
-	if decoder.More() {
-		return nil, invalidf("trailing data after claims")
 	}
 	return claims, nil
 }

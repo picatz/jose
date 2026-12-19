@@ -2,7 +2,6 @@ package jwt
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -206,7 +205,7 @@ func (t *Token) sign(key any) error {
 	if typ != Type {
 		return fmt.Errorf("invalid JWT header type: %q", typ)
 	}
-	claimsBytes, err := json.Marshal(t.Claims)
+	claimsBytes, err := strictjson.Marshal(t.Claims)
 	if err != nil {
 		return fmt.Errorf("failed to marshal claims: %w", err)
 	}
@@ -243,11 +242,8 @@ func parseString(input string) (*Token, error) {
 	}
 
 	// Decode the header JSON, refusing duplicate names (RFC 7515 §4).
-	if err := strictjson.CheckDuplicates(b); err != nil {
-		return nil, malformed("failed to decode JOSE header JSON: %w", err)
-	}
 	h := header.Parameters{}
-	err = json.Unmarshal(b, &h)
+	err = strictjson.Unmarshal(b, &h)
 	if err != nil {
 		return nil, malformed("failed to decode JOSE header JSON: %w", err)
 	}
@@ -278,11 +274,8 @@ func parseString(input string) (*Token, error) {
 	}
 
 	// Decode the claims JSON, refusing duplicate names (RFC 7519 §4).
-	if err := strictjson.CheckDuplicates(b); err != nil {
-		return nil, malformed("failed to decode claims JSON: %w", err)
-	}
 	claims := ClaimsSet{}
-	err = json.Unmarshal(b, &claims)
+	err = strictjson.Unmarshal(b, &claims)
 	if err != nil {
 		return nil, malformed("failed to decode claims JSON: %w", err)
 	}

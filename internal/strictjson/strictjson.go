@@ -2,91 +2,71 @@ package strictjson
 
 import (
 	"bytes"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"io"
 )
 
-// maxDepth bounds nesting so hostile input cannot exhaust the stack.
-const maxDepth = 64
+// Keep the original wire representation of caller-supplied claims and
+// headers, including sorted maps, nil slices, struct tags and custom methods.
+// Invalid Unicode and duplicate names must never reach the signer.
+var wireOptions = json.JoinOptions(jsonv1.DefaultOptionsV1(),
+	jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(false))
 
-// CheckDuplicates reports an error if data is not a single JSON value or
-// if any object in it, at any depth, repeats a member name.
-func CheckDuplicates(data []byte) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	if err := checkValue(decoder, 0); err != nil {
-		return err
-	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return errors.New("trailing data after JSON value")
-	}
-	return nil
+// Marshal encodes a JOSE value with deterministic map ordering.
+func Marshal(v any) ([]byte, error) {
+	return json.Marshal(v, wireOptions)
 }
 
-func checkValue(decoder *json.Decoder, depth int) error {
-	if depth > maxDepth {
-		return errors.New("JSON nested too deeply")
+// PreserveNumbers keeps claim numbers as json.Number until verification.
+var PreserveNumbers = json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, dst *any) error {
+	if dec.PeekKind() == '0' {
+		*dst = jsonv1.Number("")
 	}
-	token, err := decoder.Token()
-	if err != nil {
-		return err
+	return errors.ErrUnsupported
+}))
+
+// Envelope rejects explicit null for the optional fields of a JWS or JWE
+// JSON serialization. T is a signature or recipient entry. Unknown fields
+// and extension values inside headers retain their usual JSON semantics.
+func Envelope[T any]() json.Options {
+	return json.WithUnmarshalers(json.JoinUnmarshalers(
+		json.UnmarshalFromFunc(nonNull[*string]),
+		json.UnmarshalFromFunc(nonNull[map[string]any]),
+		json.UnmarshalFromFunc(nonNull[[]T]),
+		json.UnmarshalFromFunc(nonNull[T]),
+	))
+}
+
+func nonNull[T any](dec *jsontext.Decoder, _ *T) error {
+	if dec.PeekKind() == 'n' {
+		return errors.New("unexpected null")
 	}
-	delim, ok := token.(json.Delim)
-	if !ok {
-		return nil
-	}
-	switch delim {
-	case '{':
-		seen := map[string]bool{}
-		for decoder.More() {
-			name, err := decoder.Token()
+	return errors.ErrUnsupported
+}
+
+const maxDepth = 64
+
+// Unmarshal decodes a single JSON value with at most 64 nested containers.
+func Unmarshal(data []byte, dst any, opts ...json.Options) error {
+	// Most messages cannot reach the nesting limit. Count delimiters as an
+	// upper bound, then use the JSON tokenizer only when necessary.
+	if bytes.Count(data, []byte("{"))+bytes.Count(data, []byte("[")) > maxDepth {
+		dec := jsontext.NewDecoder(bytes.NewReader(data))
+		for {
+			_, err := dec.ReadToken()
+			if err == io.EOF {
+				break
+			}
 			if err != nil {
 				return err
 			}
-			key, _ := name.(string)
-			if seen[key] {
-				return fmt.Errorf("duplicate member %q", key)
-			}
-			seen[key] = true
-			if err := checkValue(decoder, depth+1); err != nil {
-				return err
-			}
-		}
-	case '[':
-		for decoder.More() {
-			if err := checkValue(decoder, depth+1); err != nil {
-				return err
+			if dec.StackDepth() > maxDepth {
+				return errors.New("JSON nested too deeply")
 			}
 		}
 	}
-	_, err = decoder.Token() // the closing delimiter
-	return err
-}
-
-// DecodeFields decodes non-null members into the supplied pointers, matching
-// names exactly. Other members are ignored. Call CheckDuplicates once on
-// the complete message before decoding it or any of its nested objects.
-func DecodeFields(data []byte, fields map[string]any) error {
-	var members map[string]json.RawMessage
-	if err := json.Unmarshal(data, &members); err != nil {
-		return err
-	}
-	if members == nil {
-		return errors.New("expected a JSON object")
-	}
-	for name, dst := range fields {
-		raw, ok := members[name]
-		if !ok {
-			continue
-		}
-		if bytes.Equal(raw, []byte("null")) {
-			return fmt.Errorf("%q must not be null", name)
-		}
-		if err := json.Unmarshal(raw, dst); err != nil {
-			return fmt.Errorf("%q: %w", name, err)
-		}
-	}
-	return nil
+	return json.Unmarshal(data, dst, opts...)
 }

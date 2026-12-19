@@ -11,7 +11,6 @@ import (
 	_ "crypto/sha256" // SHA-256 for HS256, RS256, PS256 and ES256
 	_ "crypto/sha512" // SHA-384 and SHA-512 for the 384 and 512 variants
 	"encoding/asn1"
-	"encoding/json"
 	"fmt"
 	"math/big"
 	"strings"
@@ -231,7 +230,7 @@ func (t *Signature) protectedSegment() (string, error) {
 	if t.encodedHeader != "" {
 		return t.encodedHeader, nil
 	}
-	headerBytes, err := json.Marshal(t.Header)
+	headerBytes, err := strictjson.Marshal(t.Header)
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal header: %w", err)
 	}
@@ -241,7 +240,7 @@ func (t *Signature) protectedSegment() (string, error) {
 
 // computeString computes the string representation of the JWS token.
 func (t *Signature) computeString() (string, error) {
-	headerBytes, err := json.Marshal(t.Header)
+	headerBytes, err := strictjson.Marshal(t.Header)
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal header: %w", err)
 	}
@@ -295,7 +294,7 @@ func (t *Signature) signingInput() (string, error) {
 		}
 	}
 
-	headerBytes, err := json.Marshal(t.Header)
+	headerBytes, err := strictjson.Marshal(t.Header)
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal header: %w", err)
 	}
@@ -499,11 +498,8 @@ func (t *Signature) Verify(key any) error {
 // parseHeaderStrict parses a JOSE Header, refusing duplicate parameter
 // names (RFC 7515 §4) so every verifier reads the same "alg".
 func parseHeaderStrict(data []byte) (Header, error) {
-	if err := strictjson.CheckDuplicates(data); err != nil {
-		return nil, fail(ErrFormat, "invalid JSON: %w", err)
-	}
 	var h Header
-	if err := json.Unmarshal(data, &h); err != nil {
+	if err := strictjson.Unmarshal(data, &h); err != nil {
 		return nil, fail(ErrFormat, "invalid JSON: %w", err)
 	}
 	normalizeHeader(h)
@@ -817,7 +813,7 @@ func (t *Signature) eddsaVerify(alg jwa.Algorithm, key any, signingInput string)
 		segment, _, _ := strings.Cut(signingInput, ".")
 		data, err := base64url.Decode(segment)
 		var protected Header
-		if err != nil || json.Unmarshal(data, &protected) != nil {
+		if err != nil || strictjson.Unmarshal(data, &protected) != nil {
 			return fail(ErrFormat, "invalid protected header")
 		}
 		if signed, err := protected.Algorithm(); err != nil || signed != alg {

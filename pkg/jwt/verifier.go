@@ -1,7 +1,6 @@
 package jwt
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -11,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/akp"
 	"github.com/picatz/jose/internal/base64url"
@@ -489,20 +487,9 @@ func refuse(kind error, format string, args ...any) error {
 // decodeVerifiedClaims decodes a JWT claims set strictly: valid UTF-8, a
 // JSON object, no duplicate names (RFC 7519 §4), no trailing data.
 func decodeVerifiedClaims(payload []byte) (map[string]any, error) {
-	if !utf8.Valid(payload) {
-		return nil, refuse(ErrFormat, "claims are not valid UTF-8")
-	}
-	if err := strictjson.CheckDuplicates(payload); err != nil {
-		return nil, refuse(ErrFormat, "claims: %v", err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
 	var claims map[string]any
-	if err := decoder.Decode(&claims); err != nil || claims == nil {
+	if err := strictjson.Unmarshal(payload, &claims, strictjson.PreserveNumbers); err != nil || claims == nil {
 		return nil, refuse(ErrFormat, "claims are not a JSON object")
-	}
-	if decoder.More() {
-		return nil, refuse(ErrFormat, "trailing data after claims")
 	}
 	return claims, nil
 }

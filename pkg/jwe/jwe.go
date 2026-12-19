@@ -8,7 +8,6 @@ import (
 	"crypto/rsa"
 	"crypto/sha1"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"hash"
@@ -18,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/base64url"
+	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
 	"github.com/picatz/jose/pkg/jwk"
@@ -499,7 +499,7 @@ func Encrypt(h header.Parameters, plaintext []byte, key any) (string, error) {
 		protectedHeader[EphemeralPublicKey] = epk
 	}
 
-	headerJSON, err := json.Marshal(protectedHeader)
+	headerJSON, err := strictjson.Marshal(protectedHeader)
 	if err != nil {
 		return "", fmt.Errorf("jwe: encode header: %w", err)
 	}

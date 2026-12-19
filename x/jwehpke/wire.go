@@ -1,12 +1,8 @@
-//go:build go1.26
-
 package jwehpke
 
 import (
 	"crypto/hpke"
-	"encoding/json"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/base64url"
 	"github.com/picatz/jose/internal/strictjson"
@@ -55,7 +51,7 @@ func (s Suite) EncryptJSON(key hpke.PublicKey, plaintext, aad []byte) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(m)
+	return strictjson.Marshal(m)
 }
 
 // DecryptJSON authenticates a flattened JWE and requires exactly the
@@ -93,14 +89,10 @@ func (s Suite) DecryptJSON(key hpke.PrivateKey, data, aad []byte) ([]byte, error
 	return s.open(key, m)
 }
 
-// Decode by exact member name. Struct decoding also matches case variants
-// and can silently accept null in place of a string.
+// Require string values, including for optional members when present.
 func object(data []byte) (map[string]string, error) {
-	if !utf8.Valid(data) || strictjson.CheckDuplicates(data) != nil {
-		return nil, ErrDecrypt
-	}
 	var raw map[string]any
-	if json.Unmarshal(data, &raw) != nil || raw == nil {
+	if strictjson.Unmarshal(data, &raw) != nil || raw == nil {
 		return nil, ErrDecrypt
 	}
 	out := make(map[string]string, len(raw))

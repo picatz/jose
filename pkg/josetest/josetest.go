@@ -7,12 +7,12 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/picatz/jose/internal/akp"
+	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
 	"github.com/picatz/jose/pkg/jwk"
@@ -141,7 +141,7 @@ func JWKS(t testing.TB, keys ...crypto.PublicKey) *httptest.Server {
 		value[jwk.PublicKeyUse] = "sig"
 		set.Keys = append(set.Keys, value)
 	}
-	body, err := json.Marshal(set)
+	body, err := strictjson.Marshal(set)
 	if err != nil {
 		t.Fatalf("josetest.JWKS: %v", err)
 	}
