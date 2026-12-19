@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -78,7 +79,7 @@ func Example() {
 	if err != nil {
 		panic(err)
 	}
-	proof, err := proofs.Proof("GET", "https://api.example/items/github-token", dpop.ProofOptions{AccessToken: token})
+	proof, err := proofs.Proof(http.MethodGet, "https://api.example/items/github-token", dpop.ProofOptions{AccessToken: token})
 	if err != nil {
 		panic(err)
 	}
@@ -107,7 +108,7 @@ func Example() {
 	// Reuse the replay cache across requests to this API.
 	verifier := dpop.Verifier{Algorithms: []jwa.Algorithm{jwa.ES256}, Replay: dpop.NewMemoryReplayCache(1000, nil)}
 	_, err = verifier.Verify(context.Background(), proof, dpop.Request{
-		Method:      "GET",
+		Method:      http.MethodGet,
 		URI:         "https://api.example/items/github-token",
 		AccessToken: token,
 		Thumbprint:  verified.Holder,
