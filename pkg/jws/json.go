@@ -153,12 +153,22 @@ type jsonWireSig struct {
 	Signature *string        `json:"signature"`
 }
 
+func (entry *jsonWireSig) UnmarshalJSON(data []byte) error {
+	return strictjson.DecodeFields(data, map[string]any{
+		"protected": &entry.Protected,
+		"header":    &entry.Header,
+		"signature": &entry.Signature,
+	})
+}
+
 // maxSignatures bounds the signatures of a JSON serialization, so a message
 // cannot make Verify do unbounded work.
 const maxSignatures = 16
 
 // ParseJSON parses a JWS in the general or flattened JSON Serialization.
 // It checks the structure, not the signatures: call [JSON.Verify].
+// Member names are case-sensitive. Unknown members are ignored, and
+// recognized members cannot be null.
 //
 // As RFC 7515 requires, every signature must have a header with "alg", its
 // protected and unprotected parameter names must not overlap (§7.2.1),
@@ -177,14 +187,14 @@ func ParseJSON(data []byte) (*JSON, error) {
 		return nil, fail(ErrFormat, "invalid JSON serialization: %w", err)
 	}
 	var wire jsonWire
-	// Members this package does not understand are ignored, as RFC 7515
-	// §7.2.1 requires.
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	if err := decoder.Decode(&wire); err != nil {
+	if err := strictjson.DecodeFields(data, map[string]any{
+		"payload":    &wire.Payload,
+		"signatures": &wire.Signatures,
+		"protected":  &wire.Protected,
+		"header":     &wire.Header,
+		"signature":  &wire.Signature,
+	}); err != nil {
 		return nil, fail(ErrFormat, "invalid JSON serialization: %w", err)
-	}
-	if decoder.More() {
-		return nil, fail(ErrFormat, "trailing data after JSON serialization")
 	}
 	if wire.Payload == nil {
 		return nil, fail(ErrFormat, "JSON serialization has no payload (detached payloads are not supported)")

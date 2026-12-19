@@ -261,6 +261,8 @@ func TestParseJSONRefusals(t *testing.T) {
 	for name, input := range map[string][]byte{
 		"not JSON":          []byte("eyJhbGciOiJFUzI1NiJ9.Y29udGVudA.c2ln"),
 		"trailing data":     append(append([]byte{}, flat...), []byte(` {}`)...),
+		"case variant only": with(func(m map[string]any) { m["Payload"] = m["payload"]; delete(m, "payload") }),
+		"null header":       with(func(m map[string]any) { m["header"] = nil }),
 		"no payload":        with(func(m map[string]any) { delete(m, "payload") }),
 		"no signature":      with(func(m map[string]any) { delete(m, "signature") }),
 		"no header":         with(func(m map[string]any) { delete(m, "protected") }),
@@ -284,11 +286,23 @@ func TestParseJSONRefusals(t *testing.T) {
 		})
 	}
 	// RFC 7515 §7.2.1: members that are not understood are ignored.
-	extra, err := jws.ParseJSON(with(func(m map[string]any) { m["extension"] = map[string]any{"x": 1} }))
+	extra, err := jws.ParseJSON(with(func(m map[string]any) { m["PAYLOAD"] = map[string]any{"x": 1}; m["Signature"] = false }))
 	if err != nil {
 		t.Fatalf("ParseJSON with an extra member: %v", err)
 	}
 	if _, err := extra.Verify(&key.PublicKey); err != nil {
+		t.Fatal(err)
+	}
+	general, err := signed.General()
+	if err != nil {
+		t.Fatal(err)
+	}
+	extended := strings.Replace(string(general), `"signature":`, `"Signature":false,"signature":`, 1)
+	parsed, err := jws.ParseJSON([]byte(extended))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parsed.Verify(&key.PublicKey); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := jws.SignJSON([]byte("x"), jws.JSONSigner{Protected: jws.Header{header.Algorithm: jwa.None}}); err == nil {

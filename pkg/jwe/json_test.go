@@ -290,6 +290,9 @@ func TestJSONParseRefusals(t *testing.T) {
 		"alg missing": mutate(t, wire, func(m map[string]any) {
 			delete(recipientsOf(m)[2].(map[string]any)["header"].(map[string]any), "alg")
 		}),
+		"case variant only":  mutate(t, wire, func(m map[string]any) { m["Tag"] = m["tag"]; delete(m, "tag") }),
+		"null aad":           mutate(t, wire, func(m map[string]any) { m["aad"] = nil }),
+		"null encrypted key": mutate(t, wire, func(m map[string]any) { recipientsOf(m)[0].(map[string]any)["encrypted_key"] = nil }),
 		"missing ciphertext": mutate(t, wire, func(m map[string]any) { delete(m, "ciphertext") }),
 		"missing tag":        mutate(t, wire, func(m map[string]any) { delete(m, "tag") }),
 		"missing iv":         mutate(t, wire, func(m map[string]any) { delete(m, "iv") }),
@@ -314,7 +317,10 @@ func TestJSONParseRefusals(t *testing.T) {
 	}
 
 	// Unknown top-level members are ignored (RFC 7516 §7.2.1).
-	extra := mutate(t, wire, func(m map[string]any) { m["future"] = map[string]any{"x": 1} })
+	extra := mutate(t, wire, func(m map[string]any) {
+		m["TAG"] = map[string]any{"x": 1}
+		recipientsOf(m)[0].(map[string]any)["Header"] = false
+	})
 	parsed, err := jwe.ParseJSON(extra)
 	if err != nil {
 		t.Fatalf("unknown member refused: %v", err)

@@ -128,6 +128,13 @@ type jsonWireRecip struct {
 	EncryptedKey *string        `json:"encrypted_key,omitempty"`
 }
 
+func (entry *jsonWireRecip) UnmarshalJSON(data []byte) error {
+	return strictjson.DecodeFields(data, map[string]any{
+		"header":        &entry.Header,
+		"encrypted_key": &entry.EncryptedKey,
+	})
+}
+
 // ParseJSON parses a JWE in the general or flattened JSON Serialization.
 // It checks the structure, not the cryptography: call [Decrypter.DecryptJSON].
 //
@@ -141,7 +148,8 @@ type jsonWireRecip struct {
 // recipient because they fix the CEK. More than 16 recipients are refused
 // with [ErrMalformed] before any key is tried, since each recipient costs a
 // private key operation in [Decrypter.DecryptJSON]. Unknown top-level
-// members are ignored.
+// members are ignored. Member names are case-sensitive, and recognized
+// members cannot be null.
 func ParseJSON(data []byte) (*JSON, error) {
 	// encoding/json would replace invalid UTF-8 in an unprotected header
 	// with U+FFFD, exposing values that differ from the wire.
@@ -152,14 +160,19 @@ func ParseJSON(data []byte) (*JSON, error) {
 		return nil, fmt.Errorf("%w: JSON serialization: %v", ErrMalformed, err)
 	}
 	var wire jsonWire
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	if err := decoder.Decode(&wire); err != nil {
+	if err := strictjson.DecodeFields(data, map[string]any{
+		"protected":     &wire.Protected,
+		"unprotected":   &wire.Unprotected,
+		"header":        &wire.Header,
+		"encrypted_key": &wire.EncryptedKey,
+		"recipients":    &wire.Recipients,
+		"aad":           &wire.AAD,
+		"iv":            &wire.IV,
+		"ciphertext":    &wire.Ciphertext,
+		"tag":           &wire.Tag,
+	}); err != nil {
 		return nil, fmt.Errorf("%w: JSON serialization: %v", ErrMalformed, err)
 	}
-	if decoder.More() {
-		return nil, fmt.Errorf("%w: trailing data after JSON serialization", ErrMalformed)
-	}
-
 	recipients := wire.Recipients
 	flattened := wire.Header != nil || wire.EncryptedKey != nil
 	switch {

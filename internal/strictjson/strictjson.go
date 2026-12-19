@@ -64,3 +64,29 @@ func checkValue(decoder *json.Decoder, depth int) error {
 	_, err = decoder.Token() // the closing delimiter
 	return err
 }
+
+// DecodeFields decodes non-null members into the supplied pointers, matching
+// names exactly. Other members are ignored. Call CheckDuplicates once on
+// the complete message before decoding it or any of its nested objects.
+func DecodeFields(data []byte, fields map[string]any) error {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil {
+		return err
+	}
+	if members == nil {
+		return errors.New("expected a JSON object")
+	}
+	for name, dst := range fields {
+		raw, ok := members[name]
+		if !ok {
+			continue
+		}
+		if bytes.Equal(raw, []byte("null")) {
+			return fmt.Errorf("%q must not be null", name)
+		}
+		if err := json.Unmarshal(raw, dst); err != nil {
+			return fmt.Errorf("%q: %w", name, err)
+		}
+	}
+	return nil
+}
