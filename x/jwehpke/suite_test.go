@@ -206,3 +206,37 @@ func TestHybridKeyBinding(t *testing.T) {
 		}
 	}
 }
+
+// Exercise both HPKE modes with binary payloads and external context.
+func FuzzJSONRoundTrip(f *testing.F) {
+	f.Add([]byte{}, []byte{}, false)
+	f.Add([]byte{0, 255}, []byte("context"), true)
+	direct, err := hpke.DHKEM(ecdh.X25519()).GenerateKey()
+	if err != nil {
+		f.Fatal(err)
+	}
+	hybrid, err := hpke.MLKEM768X25519().GenerateKey()
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Fuzz(func(t *testing.T, plaintext, aad []byte, wrap bool) {
+		s := jwehpke.Suite{Algorithm: "HPKE-3"}
+		key := direct
+		if wrap {
+			s = jwehpke.Suite{Algorithm: "HPKE-9-KE", Encryption: jwa.A256GCM}
+			key = hybrid
+		}
+		wire, err := s.EncryptJSON(key.PublicKey(), plaintext, aad)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.DecryptJSON(key, wire, aad)
+		if err != nil || !bytes.Equal(got, plaintext) {
+			t.Fatalf("JSON round trip: %v", err)
+		}
+		other := append([]byte{1}, aad...)
+		if p, err := s.DecryptJSON(key, wire, other); !errors.Is(err, jwehpke.ErrDecrypt) || p != nil {
+			t.Fatalf("wrong context: %v", err)
+		}
+	})
+}
