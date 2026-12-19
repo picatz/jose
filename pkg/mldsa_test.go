@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"net/http"
 	"os"
 	"testing"
 	"time"
@@ -162,7 +163,7 @@ func TestMLDSADPoP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := dpop.Request{Method: "POST", URI: "https://issuer.example/token", Thumbprint: signer.Thumbprint()}
+			req := dpop.Request{Method: http.MethodPost, URI: "https://issuer.example/token", Thumbprint: signer.Thumbprint()}
 			proof, err := signer.Proof(req.Method, req.URI, dpop.ProofOptions{})
 			if err != nil {
 				t.Fatal(err)

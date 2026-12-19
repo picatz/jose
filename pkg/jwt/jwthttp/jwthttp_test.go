@@ -2,6 +2,7 @@ package jwthttp_test
 
 import (
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -13,7 +14,7 @@ import (
 )
 
 func TestBearerToken(t *testing.T) {
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	jwthttp.SetBearerToken(r, "a.b.c")
 	if got := r.Header.Get("Authorization"); got != "Bearer a.b.c" {
 		t.Fatalf("Authorization = %q", got)
@@ -42,7 +43,7 @@ func TestSetBearerTokenFromToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	jwthttp.SetBearerToken(r, token)
 	got, err := jwthttp.BearerToken(r)
 	if err != nil || got != token.String() {

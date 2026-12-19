@@ -2,6 +2,7 @@ package dpop_test
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ func TestVerifyStrictClaims(t *testing.T) {
 	key := newP256(t)
 	public, _ := jwk.PublicValue(key)
 	h := jws.Header{header.Type: dpop.Type, header.Algorithm: jwa.ES256, header.JSONWebKey: public}
-	req := dpop.Request{Method: "POST", URI: "https://as.example/token"}
+	req := dpop.Request{Method: http.MethodPost, URI: "https://as.example/token"}
 	v := dpop.Verifier{Now: clock}
 	const good = `"jti":"abc","htm":"POST","htu":"https://as.example/token","iat":1800000000`
 
@@ -82,7 +83,7 @@ func FuzzTargetURI(f *testing.F) {
 func FuzzVerify(f *testing.F) {
 	key := newP256(f)
 	s := newSigner(f, key)
-	proof, err := s.Proof("POST", "https://as.example/token", dpop.ProofOptions{AccessToken: "t", Nonce: "n"})
+	proof, err := s.Proof(http.MethodPost, "https://as.example/token", dpop.ProofOptions{AccessToken: "t", Nonce: "n"})
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func FuzzVerify(f *testing.F) {
 	f.Add("")
 	f.Add("a.b.c")
 	v := dpop.Verifier{Now: clock}
-	req := dpop.Request{Method: "POST", URI: "https://as.example/token"}
+	req := dpop.Request{Method: http.MethodPost, URI: "https://as.example/token"}
 	f.Fuzz(func(t *testing.T, proof string) {
 		p, err := v.Verify(context.Background(), proof, req)
 		if err == nil && p == nil {
