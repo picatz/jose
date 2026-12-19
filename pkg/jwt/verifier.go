@@ -340,7 +340,15 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Token, error) {
 	if err := v.checkTimes(claims); err != nil {
 		return nil, err
 	}
-	result := &Token{Header: signature.Header, Claims: tokenClaims(claims), Signature: signature.Signature, raw: token}
+	if _, err := convertNumbers(claims); err != nil {
+		return nil, refuse(ErrClaims, "claim number is out of range")
+	}
+	for _, name := range []string{ExpirationTime, NotBefore, IssuedAt} {
+		if seconds, ok := claims[name].(float64); ok {
+			claims[name] = int64(seconds)
+		}
+	}
+	result := &Token{Header: signature.Header, Claims: claims, Signature: signature.Signature, raw: token}
 	return result, nil
 }
 
@@ -407,9 +415,11 @@ func (v *Verifier) checkTimes(claims map[string]any) error {
 }
 
 func (v *Verifier) checkClaims(claims map[string]any) error {
-	if issuer, ok := claims[Issuer]; ok {
-		if _, ok := issuer.(string); !ok {
-			return refuse(ErrClaims, "%q claim is not a string", Issuer)
+	for _, name := range []string{Issuer, Subject, ID} {
+		if value, present := claims[name]; present {
+			if _, ok := value.(string); !ok {
+				return refuse(ErrClaims, "%q claim is not a string", name)
+			}
 		}
 	}
 	if !v.AnyIssuer {
@@ -428,10 +438,8 @@ func (v *Verifier) checkClaims(claims map[string]any) error {
 	if !v.AnyAudience && !slices.Contains(audiences, v.Audience) {
 		return refuse(ErrClaims, "%q claim does not name this audience", Audience)
 	}
-	if subject, ok := claims[Subject]; ok {
-		if _, ok := subject.(string); !ok {
-			return refuse(ErrClaims, "%q claim is not a string", Subject)
-		}
+	if _, ok := claims[Audience].([]any); ok {
+		claims[Audience] = audiences
 	}
 	return nil
 }
@@ -480,46 +488,30 @@ func dateClaim(claims map[string]any, name string) (time.Time, bool, error) {
 	return time.Unix(int64(whole), int64(fraction*1e9)), true, nil
 }
 
-// tokenClaims converts strictly decoded claims to the shape [Parse]
-// gives: NumericDate claims as int64 seconds, an "aud" array as []string,
-// and other numbers as float64. It runs only on verified claims, whose
-// dates and audience have been checked.
-func tokenClaims(claims map[string]any) ClaimsSet {
-	var convert func(any) any
-	convert = func(value any) any {
-		switch v := value.(type) {
-		case json.Number:
-			f, _ := v.Float64()
-			return f
-		case map[string]any:
-			for name, item := range v {
-				v[name] = convert(item)
+// convertNumbers restores encoding/json's default number representation
+// after checking the time claims. Never return an infinity on overflow.
+func convertNumbers(value any) (any, error) {
+	switch v := value.(type) {
+	case json.Number:
+		return v.Float64()
+	case map[string]any:
+		for name, item := range v {
+			converted, err := convertNumbers(item)
+			if err != nil {
+				return nil, err
 			}
-		case []any:
-			for i, item := range v {
-				v[i] = convert(item)
+			v[name] = converted
+		}
+	case []any:
+		for i, item := range v {
+			converted, err := convertNumbers(item)
+			if err != nil {
+				return nil, err
 			}
-		}
-		return value
-	}
-	out := make(ClaimsSet, len(claims))
-	for name, value := range claims {
-		out[name] = convert(value)
-	}
-	if list, ok := out[Audience].([]any); ok {
-		audiences := make([]string, 0, len(list))
-		for _, item := range list {
-			s, _ := item.(string)
-			audiences = append(audiences, s)
-		}
-		out[Audience] = audiences
-	}
-	for _, name := range []string{ExpirationTime, NotBefore, IssuedAt} {
-		if f, ok := out[name].(float64); ok {
-			out[name] = int64(f)
+			v[i] = converted
 		}
 	}
-	return out
+	return value, nil
 }
 
 func typeAccepted(typ string, accepted []string) bool {
