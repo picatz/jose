@@ -130,9 +130,16 @@ const (
 // https://datatracker.ietf.org/doc/html/rfc7518#section-3.6
 const None Algorithm = "none"
 
-// EdDSA algorithms using Ed25519 (and Ed448, which is not implemented).
+// Ed25519 is the fully specified identifier for pure Ed25519 signatures.
+// It uses the same OKP keys as [EdDSA] but has a distinct wire value.
 //
-// https://datatracker.ietf.org/doc/html/rfc8037#section-3.1
+// https://www.rfc-editor.org/rfc/rfc9864.html#section-2.2
+const Ed25519 Algorithm = "Ed25519"
+
+// EdDSA is the RFC 8037 identifier. Only Ed25519 keys are supported.
+//
+// Deprecated: RFC 9864 recommends [Ed25519] for new deployments.
+// Keep EdDSA when the peer or key requires that exact identifier.
 const EdDSA Algorithm = "EdDSA"
 
 // ECDSA using secp256k1 and SHA-256, registered by RFC 8812.

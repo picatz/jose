@@ -434,3 +434,64 @@ func TestErrorSentinels(t *testing.T) {
 		}
 	})
 }
+
+// Generated independently with Python cryptography Ed25519PrivateKey.sign
+// over the first two segments, using the RFC 8037 A.1 seed and A.4 payload.
+func TestRFC9864Ed25519(t *testing.T) {
+	const token = "eyJhbGciOiJFZDI1NTE5In0.RXhhbXBsZSBvZiBFZDI1NTE5IHNpZ25pbmc." +
+		"UxhIYLHGg39NVCLpQAVD_UcfOmnGSCzLFZoXYkLiIbFccmOb_qObsgjzLKsfJw-4NlccUgvYrEHrRbNV0HcZAQ"
+	private := ed25519.NewKeyFromSeed(b64(t, "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"))
+	public := private.Public().(ed25519.PublicKey)
+	signed, err := jws.New(jws.Header{header.Algorithm: jwa.Ed25519}, []byte("Example of Ed25519 signing"), opaqueSigner{private})
+	if err != nil || signed.String() != token {
+		t.Fatalf("New = %v, %v", signed, err)
+	}
+	parsed, err := jws.Parse(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := parsed.Verify(public); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []any{public[:31], []byte(public), private} {
+		if err := parsed.Verify(key); !errors.Is(err, jws.ErrAlgorithm) {
+			t.Errorf("Verify(%T) = %v", key, err)
+		}
+	}
+	parsed.Header[header.Algorithm] = jwa.EdDSA
+	if err := parsed.Verify(public); !errors.Is(err, jws.ErrAlgorithm) {
+		t.Errorf("changed alg = %v", err)
+	}
+	changed, err := jws.Parse(strings.Replace(token, "eyJhbGciOiJFZDI1NTE5In0", "eyJhbGciOiJFZERTQSJ9", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := changed.Verify(public); !errors.Is(err, jws.ErrSignature) {
+		t.Errorf("replaced header = %v", err)
+	}
+	for _, alg := range []jwa.Algorithm{"Ed448", "ed25519", "Ed25519ph"} {
+		if _, err := jws.New(jws.Header{header.Algorithm: alg}, nil, private); !errors.Is(err, jws.ErrAlgorithm) {
+			t.Errorf("New(%q) = %v", alg, err)
+		}
+	}
+	j, err := jws.SignJSON(signed.Payload, jws.JSONSigner{Protected: signed.Header, Key: private})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, marshal := range []func() ([]byte, error){j.General, j.Flattened} {
+		wire, err := marshal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := jws.ParseJSON(wire)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := got.Verify(public, jwa.Ed25519); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := got.Verify(public, jwa.EdDSA); !errors.Is(err, jws.ErrNoValidSignature) {
+			t.Errorf("legacy allowlist = %v", err)
+		}
+	}
+}

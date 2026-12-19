@@ -18,7 +18,8 @@ import (
 //   - RSA, at least 2048 bits: PS256 (RSASSA-PSS, preferred over PKCS #1 v1.5
 //     by modern profiles such as FAPI 2.0)
 //
-// Callers that need RS256 for compatibility must set it explicitly.
+// For compatibility, Ed25519 keys still select [EdDSA]. Set [Ed25519]
+// explicitly for RFC 9864. Callers that need RS256 must also opt in.
 func ForKey(key any) (Algorithm, error) {
 	// A typed nil key, such as the result of a failed GenerateKey, would
 	// panic in Public or Size; refuse it like any other unusable key.
@@ -71,7 +72,7 @@ func ForKey(key any) (Algorithm, error) {
 // (https://www.rfc-editor.org/rfc/rfc7518.html#section-3.1). It is false for "none" and for HMAC.
 func IsAsymmetricSignature(alg Algorithm) bool {
 	switch alg {
-	case RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384, ES512, EdDSA:
+	case RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384, ES512, EdDSA, Ed25519:
 		return true
 	}
 	return false

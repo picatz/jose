@@ -492,3 +492,76 @@ func TestResignedTokenCoversNewClaims(t *testing.T) {
 		t.Fatalf("old signature accepted for new claims: %v", err)
 	}
 }
+
+func TestEd25519AlgorithmBinding(t *testing.T) {
+	f := newVerifierFixture(t)
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := jwk.PublicValue(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := &jwk.Set{Keys: []jwk.Key{k}}
+	for _, bad := range []any{nil, 42, ""} {
+		k[jwk.Algorithm] = bad
+		if _, err := jwt.KeysFromSet(set); !errors.Is(err, jwk.ErrFormat) {
+			t.Errorf("alg %v: %v", bad, err)
+		}
+	}
+	for _, alg := range []jwa.Algorithm{jwa.EdDSA, jwa.Ed25519} {
+		raw := sign(t, jws.Header{header.Algorithm: alg, header.Type: "at+jwt"}, f.claims(), priv)
+		for _, tc := range []struct {
+			allowed []jwa.Algorithm
+			pin     any
+			want    bool
+		}{
+			{nil, nil, alg == jwa.EdDSA},
+			{[]jwa.Algorithm{jwa.EdDSA}, nil, alg == jwa.EdDSA},
+			{[]jwa.Algorithm{jwa.Ed25519}, nil, alg == jwa.Ed25519},
+			{[]jwa.Algorithm{jwa.Ed25519, jwa.EdDSA}, jwa.Ed25519, alg == jwa.Ed25519},
+			{[]jwa.Algorithm{jwa.Ed25519, jwa.EdDSA}, "EdDSA", alg == jwa.EdDSA},
+		} {
+			delete(k, jwk.Algorithm)
+			if tc.pin != nil {
+				k[jwk.Algorithm] = tc.pin
+			}
+			keys, err := jwt.KeysFromSet(set)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v := *f.verifier
+			v.Keys, v.Algorithms = keys, tc.allowed
+			_, err = v.Verify(t.Context(), raw)
+			if (err == nil) != tc.want || (err != nil && !errors.Is(err, jwt.ErrInvalidToken)) {
+				t.Errorf("alg %s allowed %v pin %v: %v", alg, tc.allowed, tc.pin, err)
+			}
+		}
+	}
+}
+
+func ExampleVerifier_ed25519() {
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	token, err := jwt.New(header.Parameters{header.Algorithm: jwa.Ed25519}, jwt.ClaimsSet{
+		jwt.Issuer: "https://issuer.example", jwt.Audience: "https://api.example",
+		jwt.Subject: "alice", jwt.ExpirationTime: time.Now().Add(time.Hour),
+	}, private)
+	if err != nil {
+		panic(err)
+	}
+	v := jwt.Verifier{
+		Keys:       jwt.Keys{{Algorithm: jwa.Ed25519, Public: public}},
+		Algorithms: []jwa.Algorithm{jwa.Ed25519},
+		Issuer:     "https://issuer.example", Audience: "https://api.example",
+	}
+	verified, err := v.Verify(context.Background(), token.String())
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(verified.Claims[jwt.Subject])
+	// Output: alice
+}

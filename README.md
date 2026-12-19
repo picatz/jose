@@ -48,7 +48,7 @@ if err != nil {
 }
 
 token, err := jwt.New(
-	header.Parameters{header.Algorithm: jwa.EdDSA, header.KeyID: "key-1"},
+	header.Parameters{header.Algorithm: jwa.Ed25519, header.KeyID: "key-1"},
 	jwt.ClaimsSet{
 		jwt.Issuer:         "https://issuer.example",
 		jwt.Audience:       "https://api.example",
@@ -64,8 +64,8 @@ if err != nil {
 // ...and the API verifies with the public key. Issuer, audience and
 // expiry are required, and the algorithm comes from the verifier.
 verifier := &jwt.Verifier{
-	Keys:       jwt.Keys{{ID: "key-1", Public: public}},
-	Algorithms: []jwa.Algorithm{jwa.EdDSA},
+	Keys:       jwt.Keys{{ID: "key-1", Algorithm: jwa.Ed25519, Public: public}},
+	Algorithms: []jwa.Algorithm{jwa.Ed25519},
 	Issuer:     "https://issuer.example",
 	Audience:   "https://api.example",
 }
@@ -84,12 +84,18 @@ never taken from a token):
 ```go
 verifier := &jwt.Verifier{
 	Keys:     &jwkhttp.Keys{URL: "https://issuer.example/jwks"},
+	Algorithms: []jwa.Algorithm{jwa.Ed25519},
 	Issuer:   "https://issuer.example",
 	Audience: "https://api.example",
 }
 ```
 
 A runnable HTTP server is in [`examples/http`](examples/http).
+
+For new Ed25519 deployments, select `jwa.Ed25519` explicitly on both sides.
+Existing `jwa.EdDSA` tokens, `jwa.ForKey` and the default verifier lists retain
+their previous behavior. The names are distinct on the wire. During migration,
+bind each key to its intended identifier with the JWK `alg` or `jwt.Key.Algorithm`.
 
 ## Packages
 
@@ -151,6 +157,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability and
 - [RFC 7638](https://datatracker.ietf.org/doc/html/rfc7638) JSON Web Key (JWK) Thumbprint
 - [RFC 7797](https://datatracker.ietf.org/doc/html/rfc7797) JWS Unencoded Payload Option
 - [RFC 7800](https://datatracker.ietf.org/doc/html/rfc7800) Proof-of-Possession Key Semantics for JWTs (`cnf`)
+- [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864.html) Fully specified Ed25519 signatures (Ed448 is unsupported)
 - [RFC 8037](https://datatracker.ietf.org/doc/html/rfc8037) (**OKP**) Ed25519 signatures and X25519 key agreement
 - [RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693) OAuth 2.0 Token Exchange (`act` and `may_act`)
 - [RFC 8725](https://datatracker.ietf.org/doc/html/rfc8725) JWT Best Current Practices

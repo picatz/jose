@@ -18,7 +18,7 @@ import (
 )
 
 // DefaultAlgorithms are the link signature algorithms a zero [Policy]
-// accepts: every asymmetric JWS algorithm this module implements. Links
+// accepts. List [jwa.Ed25519] in [Limits.Algorithms] for RFC 9864. Links
 // are never signed with "none" or a symmetric algorithm, because a link
 // must be checkable by anyone who holds its parent.
 var DefaultAlgorithms = []jwa.Algorithm{
