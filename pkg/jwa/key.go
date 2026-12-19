@@ -7,6 +7,15 @@ import (
 	"crypto/elliptic"
 	"crypto/rsa"
 	"fmt"
+
+	"github.com/picatz/jose/internal/akp"
+)
+
+// ML-DSA signature algorithms (RFC 9964 §5) require Go 1.27 or later.
+const (
+	MLDSA44 Algorithm = akp.MLDSA44
+	MLDSA65 Algorithm = akp.MLDSA65
+	MLDSA87 Algorithm = akp.MLDSA87
 )
 
 // ForKey returns the conventional JWS algorithm for a public key, a private
@@ -15,6 +24,7 @@ import (
 //   - ECDSA P-256, P-384, P-521: ES256, ES384, ES512 (the only algorithm
 //     each curve may use, https://www.rfc-editor.org/rfc/rfc7518.html#section-3.4)
 //   - Ed25519: EdDSA (https://www.rfc-editor.org/rfc/rfc8037.html#section-3.1)
+//   - ML-DSA: the algorithm matching the parameter set (RFC 9964 §5)
 //   - RSA, at least 2048 bits: PS256 (RSASSA-PSS, preferred over PKCS #1 v1.5
 //     by modern profiles such as FAPI 2.0)
 //
@@ -22,6 +32,9 @@ import (
 func ForKey(key any) (Algorithm, error) {
 	// A typed nil key, such as the result of a failed GenerateKey, would
 	// panic in Public or Size; refuse it like any other unusable key.
+	if akp.InvalidPrivate(key) {
+		return "", fmt.Errorf("%w: invalid ML-DSA key", ErrUnknownAlgorithm)
+	}
 	switch k := key.(type) {
 	case *rsa.PrivateKey:
 		if k == nil {
@@ -62,6 +75,9 @@ func ForKey(key any) (Algorithm, error) {
 		}
 		return PS256, nil
 	default:
+		if alg := akp.Algorithm(key); alg != "" {
+			return Algorithm(alg), nil
+		}
 		return "", fmt.Errorf("%w: no JWS algorithm for key type %T", ErrUnknownAlgorithm, key)
 	}
 }
@@ -71,6 +87,8 @@ func ForKey(key any) (Algorithm, error) {
 // (https://www.rfc-editor.org/rfc/rfc7518.html#section-3.1). It is false for "none" and for HMAC.
 func IsAsymmetricSignature(alg Algorithm) bool {
 	switch alg {
+	case MLDSA44, MLDSA65, MLDSA87:
+		return akp.Available
 	case RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384, ES512, EdDSA:
 		return true
 	}
