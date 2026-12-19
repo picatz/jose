@@ -56,8 +56,9 @@ func WithClock(now func() time.Time) SignerOption {
 
 // NewSigner returns a Signer for key. The key's public half is embedded in
 // every proof as the "jwk" header, so it must be an ECDSA (P-256, P-384,
-// P-521), Ed25519 or RSA (2048 bits or more) key. NewSigner does not call
-// key.Sign.
+// P-521), Ed25519, RSA (2048 bits or more) or ML-DSA (Go 1.27+) key.
+// Larger ML-DSA proofs can exceed [DefaultMaxSize]. NewSigner does not
+// call key.Sign.
 func NewSigner(key crypto.Signer, opts ...SignerOption) (*Signer, error) {
 	if key == nil {
 		return nil, fmt.Errorf("dpop: nil key")
