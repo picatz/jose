@@ -161,3 +161,32 @@ func TestUnencodedPayloadRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestDetachedKeepsSignedHeader(t *testing.T) {
+	key := rfc7797HMACKey(t)
+	payload := []byte(rfc7797Payload)
+	h := jws.Header{header.Algorithm: jwa.HS256, header.Base64URLEncodePayload: false, header.Critical: []string{"b64"}, header.KeyID: "first"}
+	sig, err := jws.New(h, payload, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig.Header[header.KeyID] = "next"
+	check := func(want string) {
+		t.Helper()
+		parsed, err := jws.ParseDetached(sig.String(), payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := parsed.Header[header.KeyID]; got != want {
+			t.Fatalf("kid = %v, want %q", got, want)
+		}
+		if err := parsed.Verify(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("first")
+	if _, err := sig.Sign(key); err != nil {
+		t.Fatal(err)
+	}
+	check("next")
+}
