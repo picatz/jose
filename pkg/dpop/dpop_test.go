@@ -393,7 +393,7 @@ func TestEd25519OptIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := dpop.Request{Method: "POST", URI: "https://example.org/token", Thumbprint: s.Thumbprint()}
+	req := dpop.Request{Method: http.MethodPost, URI: "https://example.org/token", Thumbprint: s.Thumbprint()}
 	proof, err := s.Proof(req.Method, req.URI, dpop.ProofOptions{})
 	if err != nil {
 		t.Fatal(err)
