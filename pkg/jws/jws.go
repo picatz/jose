@@ -58,7 +58,7 @@ type Signature struct {
 	// or the computed string representation if constructed.
 	raw string
 
-	// encodedHeader is the protected header exactly as received by
+	// encodedHeader is the protected header exactly as signed or received by
 	// [ParseDetached] for an unencoded payload, which has no raw form.
 	encodedHeader string
 
@@ -194,7 +194,8 @@ func parse(input string, understood []string) (*Signature, error) {
 }
 
 // String returns the compact serialization representation of the JWS token.
-// Format: base64url(header).base64url(payload).base64url(signature)
+// After signing or parsing, String preserves the original bytes. Call
+// [Signature.Sign] again to include changes to Header or Payload.
 //
 // A JWS with an unencoded payload ("b64": false) has no attached form here,
 // so String returns its detached form, "header..signature".
@@ -225,7 +226,7 @@ func (t *Signature) compact() (string, error) {
 }
 
 // protectedSegment returns the encoded protected header: as received when
-// parsed, otherwise freshly marshaled.
+// parsed or signed, otherwise freshly marshaled.
 func (t *Signature) protectedSegment() (string, error) {
 	if t.encodedHeader != "" {
 		return t.encodedHeader, nil
@@ -339,19 +340,17 @@ func (t *Signature) Sign(key any) ([]byte, error) {
 		return nil, fail(ErrAlgorithm, "missing or invalid algorithm in header: %w", err)
 	}
 
-	// Signing always covers the current Header and Payload, never the
-	// encoding a parsed token arrived with.
-	t.raw = ""
-	t.encodedHeader = ""
-	t.unencoded, err = unencodedPayload(t.Header)
+	unencoded, err := unencodedPayload(t.Header)
 	if err != nil {
 		return nil, err
 	}
-	if t.unencoded && alg == jwa.None {
+	if unencoded && alg == jwa.None {
 		return nil, fail(ErrAlgorithm, "alg %q cannot sign an unencoded payload", alg)
 	}
 
-	signingInput, err := t.signingInput()
+	// Build a fresh encoding even when re-signing a parsed message.
+	next := Signature{Header: t.Header, Payload: t.Payload, unencoded: unencoded}
+	signingInput, err := next.signingInput()
 	if err != nil {
 		return nil, fmt.Errorf("failed to compute signing input: %w", err)
 	}
@@ -361,9 +360,15 @@ func (t *Signature) Sign(key any) ([]byte, error) {
 		return nil, err
 	}
 
-	t.Signature = signature
-	// Clear cached raw representation since signature changed
-	t.raw = ""
+	// A custom JSON marshaler need not produce the same bytes twice.
+	next.Signature = signature
+	if unencoded {
+		segment, _, _ := strings.Cut(signingInput, ".")
+		next.encodedHeader = strings.Clone(segment) // Don't retain the detached payload.
+	} else {
+		next.raw = signingInput + "." + base64url.Encode(signature)
+	}
+	*t = next
 
 	return signature, nil
 }

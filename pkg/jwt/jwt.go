@@ -99,6 +99,10 @@ func New(params header.Parameters, claims ClaimsSet, key any) (*Token, error) {
 	}
 
 	// Given claims set cannot be empty.
+	// RFC 7797 §7 forbids unencoded payloads in JWTs.
+	if params[header.Base64URLEncodePayload] == false {
+		return nil, fmt.Errorf("jwt: %w: unencoded payloads are not allowed", ErrFormat)
+	}
 	if len(claims) == 0 {
 		return nil, fmt.Errorf("jwt: cannot create token with empty claims set")
 	}
@@ -166,36 +170,6 @@ func New(params header.Parameters, claims ClaimsSet, key any) (*Token, error) {
 
 const dot = "."
 
-// computeString computes the string representation of the token,
-// which is used for signing and verifying the token.
-func (t *Token) computeString() (string, error) {
-	b := strings.Builder{}
-
-	// Marshal header directly to avoid newlines (consistent with signingInput)
-	headerBytes, err := json.Marshal(t.Header)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal header: %w", err)
-	}
-
-	header := base64url.Encode(headerBytes)
-	b.WriteString(header)
-	b.WriteString(dot)
-
-	// Marshal claims directly to avoid newlines (consistent with signingInput)
-	claimsBytes, err := json.Marshal(t.Claims)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal claims: %w", err)
-	}
-
-	claims := base64url.Encode(claimsBytes)
-	b.WriteString(claims)
-
-	b.WriteString(dot)
-	b.WriteString(base64url.Encode(t.Signature))
-
-	return b.String(), nil
-}
-
 // String returns the compact serialization of the token:
 // base64url(header).base64url(claims).base64url(signature).
 //
@@ -236,16 +210,12 @@ func (t *Token) sign(key any) error {
 	if err != nil {
 		return fmt.Errorf("failed to marshal claims: %w", err)
 	}
-	signed := &jws.Signature{Header: jws.Header(t.Header), Payload: claimsBytes}
-	sig, err := signed.Sign(key)
+	signed, err := jws.New(t.Header, claimsBytes, key)
 	if err != nil {
 		return err
 	}
-	t.Signature = sig
-	t.raw, err = t.computeString()
-	if err != nil {
-		return fmt.Errorf("failed to compute token string: %w", err)
-	}
+	t.Signature = signed.Signature
+	t.raw = signed.String()
 	return nil
 }
 
