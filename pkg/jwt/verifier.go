@@ -251,8 +251,8 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Token, error) {
 	if err := v.check(); err != nil {
 		return nil, err
 	}
-	if len(token) > cmp.Or(v.MaxSize, DefaultMaxSize) {
-		return nil, refuse(ErrFormat, "token exceeds %d bytes", cmp.Or(v.MaxSize, DefaultMaxSize))
+	if limit := cmp.Or(v.MaxSize, DefaultMaxSize); len(token) > limit {
+		return nil, refuse(ErrFormat, "token exceeds %d bytes", limit)
 	}
 	if strings.Count(token, ".") != 2 || !canonical(token) {
 		return nil, refuse(ErrFormat, "not a compact JWS in canonical base64url")
