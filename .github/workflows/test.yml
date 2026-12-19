@@ -48,6 +48,16 @@ jobs:
             exit 1
           fi
           go mod tidy -diff
+      - name: Test optional JOSE analyzers
+        if: matrix.go == 'stable'
+        working-directory: tools
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          go test -race ./...
+          go build -o "$RUNNER_TEMP/josevet" ./cmd/josevet
+          cd ..
+          go vet -vettool="$RUNNER_TEMP/josevet" ./pkg/jwa
       - run: go vet ./...
       # -short skips the tests that fetch public JWK Sets, so CI is hermetic.
       - run: go test -race -short ./...
