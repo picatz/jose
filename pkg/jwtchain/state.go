@@ -75,7 +75,7 @@ func rootState(claims jwt.ClaimsSet) (*state, error) {
 		// Split on spaces only, as RFC 6749 §3.3 does, and drop anything
 		// that is not a scope token rather than guess what it meant.
 		s.hasScope = true
-		for _, token := range strings.Split(text, " ") {
+		for token := range strings.SplitSeq(text, " ") {
 			if checkScopeToken(token) == nil {
 				s.scope = append(s.scope, token)
 			}

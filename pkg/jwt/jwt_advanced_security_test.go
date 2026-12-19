@@ -287,7 +287,7 @@ func TestSecurityEdgeCases(t *testing.T) {
 	t.Run("Large Payload Handling", func(t *testing.T) {
 		// Test with a reasonably large payload to ensure no buffer overflows
 		largeClaims := make(jwt.ClaimsSet)
-		for i := 0; i < 1000; i++ {
+		for i := range 1000 {
 			largeClaims[string(rune('a'+i%26))+string(rune('a'+(i/26)%26))] = strings.Repeat("x", 100)
 		}
 
