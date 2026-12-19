@@ -172,7 +172,7 @@ func TestVerifyRejects(t *testing.T) {
 	goodClaims := func() map[string]any {
 		return map[string]any{"jti": "abc", "htm": "POST", "htu": "https://as.example/token", "iat": fixedNow.Unix()}
 	}
-	req := dpop.Request{Method: "POST", URI: "https://as.example/token"}
+	req := dpop.Request{Method: http.MethodPost, URI: "https://as.example/token"}
 	v := dpop.Verifier{Now: clock}
 
 	cases := map[string]struct {
@@ -204,11 +204,11 @@ func TestVerifyRejects(t *testing.T) {
 	add("http downgrade", func(_ jws.Header, c map[string]any) { c["htu"] = "http://as.example/token" }, req, dpop.ErrInvalidProof)
 	add("too old", func(_ jws.Header, c map[string]any) { c["iat"] = fixedNow.Add(-6 * time.Minute).Unix() }, req, dpop.ErrInvalidProof)
 	add("future", func(_ jws.Header, c map[string]any) { c["iat"] = fixedNow.Add(time.Minute).Unix() }, req, dpop.ErrInvalidProof)
-	add("missing nonce", func(jws.Header, map[string]any) {}, dpop.Request{Method: "POST", URI: req.URI, Nonce: "n-1"}, dpop.ErrUseNonce)
-	add("stale nonce", func(_ jws.Header, c map[string]any) { c["nonce"] = "n-0" }, dpop.Request{Method: "POST", URI: req.URI, Nonce: "n-1"}, dpop.ErrUseNonce)
-	add("missing ath", func(jws.Header, map[string]any) {}, dpop.Request{Method: "POST", URI: req.URI, AccessToken: "tok"}, dpop.ErrInvalidProof)
-	add("wrong ath", func(_ jws.Header, c map[string]any) { c["ath"] = dpop.AccessTokenHash("other") }, dpop.Request{Method: "POST", URI: req.URI, AccessToken: "tok"}, dpop.ErrInvalidProof)
-	add("wrong key binding", func(jws.Header, map[string]any) {}, dpop.Request{Method: "POST", URI: req.URI, Thumbprint: "not-the-key"}, dpop.ErrBinding)
+	add("missing nonce", func(jws.Header, map[string]any) {}, dpop.Request{Method: http.MethodPost, URI: req.URI, Nonce: "n-1"}, dpop.ErrUseNonce)
+	add("stale nonce", func(_ jws.Header, c map[string]any) { c["nonce"] = "n-0" }, dpop.Request{Method: http.MethodPost, URI: req.URI, Nonce: "n-1"}, dpop.ErrUseNonce)
+	add("missing ath", func(jws.Header, map[string]any) {}, dpop.Request{Method: http.MethodPost, URI: req.URI, AccessToken: "tok"}, dpop.ErrInvalidProof)
+	add("wrong ath", func(_ jws.Header, c map[string]any) { c["ath"] = dpop.AccessTokenHash("other") }, dpop.Request{Method: http.MethodPost, URI: req.URI, AccessToken: "tok"}, dpop.ErrInvalidProof)
+	add("wrong key binding", func(jws.Header, map[string]any) {}, dpop.Request{Method: http.MethodPost, URI: req.URI, Thumbprint: "not-the-key"}, dpop.ErrBinding)
 
 	// Signed by a different key than the embedded jwk.
 	other := newP256(t)
@@ -264,15 +264,15 @@ func TestVerifyRejects(t *testing.T) {
 // proof could burn it by replaying it with a mismatched request first.
 func TestRejectedProofDoesNotConsumeJTI(t *testing.T) {
 	signer := newSigner(t, newP256(t))
-	proof, err := signer.Proof("POST", "https://as.example/token", dpop.ProofOptions{})
+	proof, err := signer.Proof(http.MethodPost, "https://as.example/token", dpop.ProofOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	v := dpop.Verifier{Now: clock, Replay: dpop.NewMemoryReplayCache(4, clock)}
-	if _, err := v.Verify(context.Background(), proof, dpop.Request{Method: "GET", URI: "https://as.example/token"}); err == nil {
+	if _, err := v.Verify(context.Background(), proof, dpop.Request{Method: http.MethodGet, URI: "https://as.example/token"}); err == nil {
 		t.Fatal("verified with the wrong method")
 	}
-	if _, err := v.Verify(context.Background(), proof, dpop.Request{Method: "POST", URI: "https://as.example/token"}); err != nil {
+	if _, err := v.Verify(context.Background(), proof, dpop.Request{Method: http.MethodPost, URI: "https://as.example/token"}); err != nil {
 		t.Fatalf("legitimate use after a rejected attempt: %v", err)
 	}
 }

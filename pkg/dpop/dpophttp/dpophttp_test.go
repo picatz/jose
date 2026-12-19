@@ -17,7 +17,7 @@ import (
 )
 
 func TestHTTPHelpers(t *testing.T) {
-	r := httptest.NewRequest("GET", "https://rs.example/x", nil)
+	r := httptest.NewRequest(http.MethodGet, "https://rs.example/x", nil)
 	if _, err := dpophttp.FromRequest(r); err == nil {
 		t.Error("accepted a request without a proof")
 	}
@@ -38,7 +38,7 @@ func TestHTTPHelpers(t *testing.T) {
 		t.Error("accepted a Bearer token")
 	}
 
-	if _, err := dpophttp.FromRequest(httptest.NewRequest("GET", "https://rs.example/x", nil)); !errors.Is(err, dpop.ErrInvalidProof) {
+	if _, err := dpophttp.FromRequest(httptest.NewRequest(http.MethodGet, "https://rs.example/x", nil)); !errors.Is(err, dpop.ErrInvalidProof) {
 		t.Errorf("missing proof error = %v", err)
 	}
 }

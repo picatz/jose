@@ -94,3 +94,26 @@ func FuzzVerify(f *testing.F) {
 		}
 	})
 }
+
+// A derived link must preserve its restrictions in both wire forms.
+func FuzzDeriveRoundTrip(f *testing.F) {
+	fx := newFixture(f)
+	root := parse(f, fx.root)
+	f.Add(uint16(1), false)
+	f.Add(uint16(3599), true)
+	f.Fuzz(func(t *testing.T, seconds uint16, embed bool) {
+		expiry := now.Add(time.Duration(1+seconds%3599) * time.Second)
+		var opts []jwtchain.DeriveOption
+		if embed {
+			opts = append(opts, jwtchain.Embed())
+		}
+		chain := derive(t, root, fx.a, jwtchain.Restriction{Expiry: expiry, Scope: []string{"read"}, Holder: fx.b.Public()}, opts...)
+		g, err := fx.policy().Verify(t.Context(), chain.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !g.Expiry.Equal(expiry) || !slices.Equal(g.Scope, []string{"read"}) || g.Subject != "alice" {
+			t.Fatal("grant changed across serialization")
+		}
+	})
+}
