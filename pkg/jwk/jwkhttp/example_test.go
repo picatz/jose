@@ -1,20 +1,46 @@
 package jwkhttp_test
 
 import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+
+	"github.com/picatz/jose/pkg/jwk"
 	"github.com/picatz/jose/pkg/jwk/jwkhttp"
-	"github.com/picatz/jose/pkg/jwt"
 )
 
-// Verify tokens from an OpenID Connect provider. The key set is fetched on
-// the first token, cached, and refetched when a token names a kid it lacks.
+// Keys fetches a configured issuer's public keys on first use.
+// This example serves a JWK Set on loopback in place of the issuer.
 func ExampleKeys() {
-	verifier := jwt.Verifier{
-		Keys:     &jwkhttp.Keys{URL: "https://issuer.example/.well-known/jwks.json"},
-		Issuer:   "https://issuer.example",
-		Audience: "my-api",
+	public, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
 	}
+	key, err := jwk.PublicValue(public)
+	if err != nil {
+		panic(err)
+	}
+	key[jwk.KeyID] = "signing-1"
+	set := jwk.Set{Keys: []jwk.Key{key}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/jwk-set+json")
+		if err := json.NewEncoder(w).Encode(set); err != nil {
+			http.Error(w, "encoding failed", http.StatusInternalServerError)
+		}
+	}))
+	defer server.Close()
 
-	// Use verifier.Verify(ctx, token) per request; it needs network
-	// access on first use, so this example has no output.
-	_ = verifier
+	source := &jwkhttp.Keys{URL: server.URL}
+	keys, err := source.Keys(context.Background(), "signing-1")
+	if err != nil {
+		panic(err)
+	}
+	for _, key := range keys {
+		fmt.Println(key.ID)
+	}
+	// Output: signing-1
 }

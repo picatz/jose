@@ -28,15 +28,24 @@ func exampleKey(name string) ed25519.PrivateKey {
 
 // exampleRoot mints an issuer-signed root bound to holder.
 func exampleRoot(issuer, holder ed25519.PrivateKey) string {
-	cnf, _ := jwt.ConfirmationFor(holder.Public())
-	claims, _ := json.Marshal(jwt.ClaimsSet{
+	cnf, err := jwt.ConfirmationFor(holder.Public())
+	if err != nil {
+		panic(err)
+	}
+	claims, err := json.Marshal(jwt.ClaimsSet{
 		jwt.Subject:        "alice",
 		jwt.Audience:       "https://api.example",
 		jwt.Scope:          "read write",
 		jwt.ExpirationTime: exampleNow.Add(time.Hour).Unix(),
 		jwt.Confirmation:   cnf,
 	})
-	root, _ := jws.New(jws.Header{header.Algorithm: jwa.EdDSA}, claims, issuer)
+	if err != nil {
+		panic(err)
+	}
+	root, err := jws.New(jws.Header{header.Algorithm: jwa.EdDSA}, claims, issuer)
+	if err != nil {
+		panic(err)
+	}
 	return root.String()
 }
 
@@ -44,7 +53,10 @@ func exampleRoot(issuer, holder ed25519.PrivateKey) string {
 // result. A link that asks for more than its parent allows is refused.
 func ExampleDerive() {
 	issuer, agent, helper := exampleKey("issuer"), exampleKey("agent"), exampleKey("helper")
-	root, _ := jwtchain.Parse(exampleRoot(issuer, agent))
+	root, err := jwtchain.Parse(exampleRoot(issuer, agent))
+	if err != nil {
+		panic(err)
+	}
 
 	chain, err := jwtchain.Derive(root, agent, jwtchain.Restriction{
 		Expiry: exampleNow.Add(5 * time.Minute),
@@ -61,7 +73,10 @@ func ExampleDerive() {
 		Now:      func() time.Time { return exampleNow },
 	}
 	grant, err := policy.Verify(context.Background(), chain.String())
-	fmt.Println(err, grant.Subject, grant.Scope, grant.Expiry.Sub(exampleNow))
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(grant.Subject, grant.Scope, grant.Expiry.Sub(exampleNow))
 
 	// Asking for a scope the parent never granted fails at Derive...
 	_, err = jwtchain.Derive(root, agent, jwtchain.Restriction{
@@ -70,7 +85,7 @@ func ExampleDerive() {
 	}, jwtchain.WithClock(func() time.Time { return exampleNow }))
 	fmt.Println(errors.Is(err, jwtchain.ErrBroadens))
 	// Output:
-	// <nil> alice [read] 5m0s
+	// alice [read] 5m0s
 	// true
 }
 
@@ -78,7 +93,10 @@ func ExampleDerive() {
 // ordinary JWS that carries its whole history.
 func ExampleEmbed() {
 	issuer, agent := exampleKey("issuer"), exampleKey("agent")
-	root, _ := jwtchain.Parse(exampleRoot(issuer, agent))
+	root, err := jwtchain.Parse(exampleRoot(issuer, agent))
+	if err != nil {
+		panic(err)
+	}
 
 	chain, err := jwtchain.Derive(root, agent, jwtchain.Restriction{
 		Expiry: exampleNow.Add(time.Minute),
@@ -90,7 +108,10 @@ func ExampleEmbed() {
 	fmt.Println("segments:", len(strings.Split(token, ".")), "separators:", strings.Count(token, jwtchain.Separator))
 
 	// The single token parses back into the root and its link.
-	again, _ := jwtchain.Parse(token)
+	again, err := jwtchain.Parse(token)
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println("links:", again.Links(), "root recovered:", again.Root() == root.Root())
 	// Output:
 	// segments: 3 separators: 0
@@ -102,12 +123,18 @@ func ExampleEmbed() {
 // claim naming each key that held the chain.
 func ExampleGrant_Claims() {
 	issuer, agent, helper := exampleKey("issuer"), exampleKey("agent"), exampleKey("helper")
-	root, _ := jwtchain.Parse(exampleRoot(issuer, agent))
-	chain, _ := jwtchain.Derive(root, agent, jwtchain.Restriction{
+	root, err := jwtchain.Parse(exampleRoot(issuer, agent))
+	if err != nil {
+		panic(err)
+	}
+	chain, err := jwtchain.Derive(root, agent, jwtchain.Restriction{
 		Expiry: exampleNow.Add(5 * time.Minute),
 		Scope:  []string{"read"},
 		Holder: helper.Public(),
 	}, jwtchain.WithClock(func() time.Time { return exampleNow }))
+	if err != nil {
+		panic(err)
+	}
 
 	policy := &jwtchain.Policy{
 		Root:     jwtchain.RootKey(issuer.Public()),
@@ -122,7 +149,10 @@ func ExampleGrant_Claims() {
 	if err != nil {
 		panic(err)
 	}
-	actors, _ := claims.Actors()
+	actors, err := claims.Actors()
+	if err != nil {
+		panic(err)
+	}
 
 	fmt.Println("sub:", claims[jwt.Subject])
 	fmt.Println("scope:", claims[jwt.Scope])
@@ -141,7 +171,10 @@ func ExampleGrant_Claims() {
 // tighten them, and share one value between Derive and the Policy.
 func ExampleLimits() {
 	issuer, agent := exampleKey("issuer"), exampleKey("agent")
-	root, _ := jwtchain.Parse(exampleRoot(issuer, agent))
+	root, err := jwtchain.Parse(exampleRoot(issuer, agent))
+	if err != nil {
+		panic(err)
+	}
 	limits := jwtchain.Limits{MaxLinks: 1}
 	opts := []jwtchain.DeriveOption{
 		jwtchain.WithClock(func() time.Time { return exampleNow }),
@@ -150,10 +183,10 @@ func ExampleLimits() {
 	restriction := jwtchain.Restriction{Expiry: exampleNow.Add(time.Minute), Holder: agent.Public()}
 
 	one, err := jwtchain.Derive(root, agent, restriction, opts...)
-	fmt.Println(err)
+	if err != nil {
+		panic(err)
+	}
 	_, err = jwtchain.Derive(one, agent, restriction, opts...)
-	fmt.Println(err)
-	// Output:
-	// <nil>
-	// jwtchain: a chain may hold at most 1 links
+	fmt.Println(err != nil)
+	// Output: true
 }

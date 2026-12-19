@@ -2,6 +2,7 @@ package jwk_test
 
 import (
 	"crypto/ecdsa"
+	"errors"
 	"fmt"
 
 	"github.com/picatz/jose/pkg/jwk"
@@ -19,19 +20,26 @@ func ExamplePublicKey() {
 		fmt.Println(err)
 		return
 	}
-	fmt.Println(key.(*ecdsa.PublicKey).Curve.Params().Name)
+	public, ok := key.(*ecdsa.PublicKey)
+	if !ok {
+		panic("expected an ECDSA key")
+	}
+	fmt.Println(public.Curve.Params().Name)
 	// Output: P-256
 }
 
 // PublicValue is the inverse of PublicKey: it also accepts a private key or
 // crypto.Signer, and never includes private members.
 func ExamplePublicValue() {
-	private, _ := jwk.PrivateKey(jwk.Key{
+	private, err := jwk.PrivateKey(jwk.Key{
 		jwk.KeyType: jwk.KeyTypeOKP,
 		jwk.Curve:   jwk.CurveEd25519,
 		jwk.D:       "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A",
 		jwk.X:       "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
 	})
+	if err != nil {
+		panic(err)
+	}
 
 	public, err := jwk.PublicValue(private)
 	if err != nil {
@@ -53,8 +61,8 @@ func ExampleParseSet() {
 	fmt.Println(found, missing)
 
 	_, err = jwk.ParseSet([]byte(`{"keys":[{"kid":"a"},{"kid":"a"}]}`))
-	fmt.Println(err)
+	fmt.Println(errors.Is(err, jwk.ErrFormat))
 	// Output:
 	// true false
-	// jwk: malformed key set: duplicate kid "a"
+	// true
 }

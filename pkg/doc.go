@@ -10,37 +10,21 @@
 //
 // # Choosing a package
 //
-// To mint or verify a JSON Web Token, use package jwt: jwt.New signs a claims
-// set and jwt.Verifier checks the signature, the "typ", the algorithm and the
-// registered claims in one call. This is the right choice for access tokens,
-// ID tokens and most application tokens. Header parameters come from package
-// header and algorithm names from package jwa. Read bearer tokens out of an
-// HTTP request with package jwt/jwthttp.
-//
-// To sign or encrypt arbitrary bytes, use the raw layers: package jws for
-// signed content (compact, flattened and general JSON, detached and unencoded
-// payloads) and package jwe for encrypted content (compact and JSON, with
-// several recipients).
-//
-// For keys, use package jwk to read and write JSON Web Keys and JWK Sets, and
-// jwk/thumbprint to name a key by its RFC 7638 thumbprint. To verify tokens
-// against a remote issuer's key set, such as an OpenID Connect jwks_uri, use
-// jwk/jwkhttp, a jwt.KeySource that caches and refreshes safely.
-//
-// To bind a token to a client's key so a stolen token is useless, use package
-// dpop to mint and verify DPoP proofs, and dpop/dpophttp for the net/http
-// client transport and server helpers.
-//
-// To pass narrowed authority from holder to holder without asking the issuer,
-// use package jwtchain: attenuation chains of ordinary JWTs, linked by package
-// ni digests and re-issued with RFC 8693 "act" lineage.
-//
-// To write tests against any of the above, use package josetest, which makes
-// fresh keys, signed tokens and a JWKS server.
+//   - Use [jwt] to issue and verify signed tokens, [header] to set header
+//     parameters and [jwa] to select algorithms. [jwthttp] carries bearer
+//     tokens in HTTP requests.
+//   - Use [jws] to sign bytes and [jwe] to encrypt them.
+//   - Use [jwk] to parse keys, [thumbprint] to compute their identifiers
+//     and [jwkhttp] to cache an issuer's key set.
+//   - Use [dpop] to bind tokens to a client's key and [dpophttp] to
+//     send and receive proofs.
+//   - Use [jwtchain] to delegate narrower authority. Each link names
+//     its parent with a digest from [ni].
+//   - Use [josetest] for test keys, tokens and local key servers.
 //
 // # RFCs
 //
-// Package to specification, with the sections that define the behaviour:
+// Each package implements the following specifications.
 //
 //   - jws: [RFC 7515] JSON Web Signature, with the compact serialization
 //     ([RFC 7515 §7.1]), the JSON serialization ([RFC 7515 §7.2]) and detached
@@ -113,4 +97,18 @@
 // [RFC 9449 §9]: https://www.rfc-editor.org/rfc/rfc9449.html#section-9
 // [RFC 9449 §11.1]: https://www.rfc-editor.org/rfc/rfc9449.html#section-11.1
 // [RFC 7515 Appendix F]: https://www.rfc-editor.org/rfc/rfc7515.html#appendix-F
+// [jwt]: https://pkg.go.dev/github.com/picatz/jose/pkg/jwt
+// [header]: https://pkg.go.dev/github.com/picatz/jose/pkg/header
+// [jwa]: https://pkg.go.dev/github.com/picatz/jose/pkg/jwa
+// [jwthttp]: https://pkg.go.dev/github.com/picatz/jose/pkg/jwt/jwthttp
+// [jws]: https://pkg.go.dev/github.com/picatz/jose/pkg/jws
+// [jwe]: https://pkg.go.dev/github.com/picatz/jose/pkg/jwe
+// [jwk]: https://pkg.go.dev/github.com/picatz/jose/pkg/jwk
+// [thumbprint]: https://pkg.go.dev/github.com/picatz/jose/pkg/jwk/thumbprint
+// [jwkhttp]: https://pkg.go.dev/github.com/picatz/jose/pkg/jwk/jwkhttp
+// [dpop]: https://pkg.go.dev/github.com/picatz/jose/pkg/dpop
+// [dpophttp]: https://pkg.go.dev/github.com/picatz/jose/pkg/dpop/dpophttp
+// [jwtchain]: https://pkg.go.dev/github.com/picatz/jose/pkg/jwtchain
+// [ni]: https://pkg.go.dev/github.com/picatz/jose/pkg/ni
+// [josetest]: https://pkg.go.dev/github.com/picatz/jose/pkg/josetest
 package jose

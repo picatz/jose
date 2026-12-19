@@ -6,111 +6,62 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"log"
 
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
 	"github.com/picatz/jose/pkg/jws"
 )
 
-// Example demonstrates basic JWS usage for signing arbitrary payloads
+// Sign a message, transmit the compact JWS and verify it before reading
+// the payload.
 func Example() {
-	// Generate a key for signing
-	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		log.Fatal(err)
+		panic(err)
 	}
-
-	// Create JWS header
-	header := jws.Header{
-		header.Algorithm: jwa.ES256,
-		header.Type:      "JWS",
-		header.KeyID:     "my-key-1",
-	}
-
-	// Any payload can be signed - not just JWT claims
-	payload := []byte(`{"message": "Hello, JWS World!", "data": [1, 2, 3]}`)
-
-	// Create and sign JWS token
-	token, err := jws.New(header, payload, privateKey)
+	signed, err := jws.New(jws.Header{header.Algorithm: jwa.ES256}, []byte("Hello, JWS!"), private)
 	if err != nil {
-		log.Fatal(err)
+		panic(err)
 	}
-
-	// Get compact serialization
-	jwsString := token.String()
-	fmt.Printf("JWS Token: %s\n", jwsString[:50]+"...")
-
-	// Parse the JWS back
-	parsedToken, err := jws.Parse(jwsString)
+	received, err := jws.Parse(signed.String())
 	if err != nil {
-		log.Fatal(err)
+		panic(err)
 	}
-
-	// Verify signature
-	err = parsedToken.Verify(&privateKey.PublicKey)
-	if err != nil {
-		log.Fatal(err)
+	if err := received.Verify(&private.PublicKey); err != nil {
+		panic(err)
 	}
-
-	fmt.Printf("Payload: %s\n", string(parsedToken.Payload))
-	alg, _ := parsedToken.Header.Algorithm()
-	fmt.Printf("Algorithm: %v\n", alg)
-	fmt.Println("Signature verified successfully!")
+	fmt.Println(string(received.Payload))
+	// Output: Hello, JWS!
 }
 
-// ExampleNew_textPayload demonstrates JWS with simple text payload
 func ExampleNew_textPayload() {
-	// HMAC key for symmetric signing
-	key := []byte("my-secret-key-that-is-32-bytes!")
-
-	// Create JWS for plain text
-	header := jws.Header{
-		header.Algorithm: jwa.HS256,
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		panic(err)
 	}
-
-	payload := []byte("This is a simple text message that will be signed.")
-
-	token, err := jws.New(header, payload, key)
+	signed, err := jws.New(jws.Header{header.Algorithm: jwa.HS256}, []byte("hello"), key)
 	if err != nil {
-		log.Fatal(err)
+		panic(err)
 	}
-
-	fmt.Printf("Original: %s\n", string(payload))
-	fmt.Printf("JWS: %s\n", token.String())
-
-	// Verify
-	err = token.Verify(key)
-	if err != nil {
-		log.Fatal(err)
+	if err := signed.Verify(key); err != nil {
+		panic(err)
 	}
-
-	fmt.Println("Text message signature verified!")
+	fmt.Println(string(signed.Payload))
+	// Output: hello
 }
 
-// ExampleNew_emptyPayload demonstrates JWS with empty payload
+// A signed empty payload still has a signature.
 func ExampleNew_emptyPayload() {
-	key := []byte("my-secret-key-that-is-32-bytes!")
-
-	header := jws.Header{
-		header.Algorithm: jwa.HS256,
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		panic(err)
 	}
-
-	// Empty payload is valid in JWS (unlike JWT which requires claims)
-	token, err := jws.New(header, []byte{}, key)
+	signed, err := jws.New(jws.Header{header.Algorithm: jwa.HS256}, nil, key)
 	if err != nil {
-		log.Fatal(err)
+		panic(err)
 	}
-
-	fmt.Printf("Empty payload JWS: %s\n", token.String())
-
-	// Verify
-	err = token.Verify(key)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	fmt.Println("Empty payload signature verified!")
+	fmt.Println(len(signed.Payload), len(signed.Signature))
+	// Output: 0 32
 }
 
 // ExampleNew_unsecured shows an unsecured JWS (algorithm "none"), which
@@ -124,7 +75,7 @@ func ExampleNew_unsecured() {
 
 	token, err := jws.New(header, payload, nil)
 	if err != nil {
-		log.Fatal(err)
+		panic(err)
 	}
 
 	fmt.Printf("Unsecured JWS: %s\n", token.String())
@@ -142,28 +93,29 @@ func ExampleNew_unsecured() {
 // ExampleSignJSON signs one payload for two verifiers and checks it the way
 // a receiver holding only one of the keys would.
 func ExampleSignJSON() {
-	current := []byte("current-key-of-at-least-32-bytes")
-	next := []byte("next-key-also-at-least-32-bytes!")
+	current, next := make([]byte, 32), make([]byte, 32)
+	rand.Read(current)
+	rand.Read(next)
 
 	signed, err := jws.SignJSON([]byte(`{"hello":"world"}`),
 		jws.JSONSigner{Protected: jws.Header{header.Algorithm: jwa.HS256, header.KeyID: "current"}, Key: current},
 		jws.JSONSigner{Protected: jws.Header{header.Algorithm: jwa.HS256, header.KeyID: "next"}, Key: next},
 	)
 	if err != nil {
-		log.Fatal(err)
+		panic(err)
 	}
 	general, err := signed.General()
 	if err != nil {
-		log.Fatal(err)
+		panic(err)
 	}
 
 	received, err := jws.ParseJSON(general)
 	if err != nil {
-		log.Fatal(err)
+		panic(err)
 	}
-	index, err := received.Verify(next)
+	index, err := received.Verify(next, jwa.HS256)
 	if err != nil {
-		log.Fatal(err)
+		panic(err)
 	}
 	fmt.Println(received.Signatures[index].Protected[header.KeyID], string(received.Payload))
 
@@ -174,7 +126,8 @@ func ExampleSignJSON() {
 // A detached JWS leaves the payload out of the token, so the content can
 // travel on its own, here signed as is with "b64": false (RFC 7797).
 func ExampleParseDetached() {
-	key := []byte("example-hs256-secret-of-32-bytes")
+	key := make([]byte, 32)
+	rand.Read(key)
 	body := []byte(`{"amount":"10.00"}`)
 
 	signed, err := jws.New(jws.Header{
@@ -202,7 +155,8 @@ func ExampleParseDetached() {
 // Appendix F), so large or already-transported content is not sent twice.
 // The receiver supplies the payload to [jws.ParseDetached].
 func ExampleSignature_Detached() {
-	key := []byte("example-hs256-secret-of-32-bytes")
+	key := make([]byte, 32)
+	rand.Read(key)
 	content := []byte("a large document sent separately")
 
 	signed, err := jws.New(jws.Header{header.Algorithm: jwa.HS256}, content, key)
@@ -213,8 +167,6 @@ func ExampleSignature_Detached() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(token)
-
 	received, err := jws.ParseDetached(token, content)
 	if err != nil {
 		panic(err)
@@ -222,10 +174,12 @@ func ExampleSignature_Detached() {
 	fmt.Println("verified:", received.Verify(key) == nil)
 
 	// A different payload does not verify.
-	other, _ := jws.ParseDetached(token, []byte("a different document"))
+	other, err := jws.ParseDetached(token, []byte("a different document"))
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println("tampered:", errors.Is(other.Verify(key), jws.ErrSignature))
 	// Output:
-	// eyJhbGciOiJIUzI1NiJ9..ChpjPdfOblqqHxheocvJtMC8QEB45LV0vDrqCDtAwSU
 	// verified: true
 	// tampered: true
 }

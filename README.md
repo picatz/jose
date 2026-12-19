@@ -157,11 +157,9 @@ JWE decryption accepts `jwe.KeyAgreement` and `crypto.Decrypter` likewise.
 
 ## Stability
 
-The module is at the **reviewed** rung of the
-[Keyblade stability ladder](https://github.com/picatz/go-keyblade/blob/main/docs/stability.md#gates):
-a second-reader security review, a fuzz target for every parser and verifier,
-and a fresh-clone run by a non-author. See
-[docs/evidence/reviewed.md](docs/evidence/reviewed.md). It is not tagged yet.
+The [October 2026 review](docs/evidence/reviewed.md) covers the recorded
+revision. It includes a second-reader security review, fuzz tests and an
+independent run from a fresh clone. Later changes are outside that review. The module remains untagged.
 
 See [SECURITY.md](SECURITY.md) to report a vulnerability and
 [CHANGELOG.md](CHANGELOG.md) for every API change.
