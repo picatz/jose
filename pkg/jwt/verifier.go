@@ -404,9 +404,13 @@ func (v *Verifier) checkClaims(claims map[string]any) error {
 			return refuse(ErrClaims, "%q claim does not name the expected issuer", Issuer)
 		}
 	}
-	audiences, err := audienceClaim(claims)
-	if err != nil {
-		return err
+	var audiences []string
+	if _, present := claims[Audience]; present {
+		var err error
+		audiences, err = ClaimsSet(claims).Audiences()
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidToken, err)
+		}
 	}
 	if !v.AnyAudience && !slices.Contains(audiences, v.Audience) {
 		return refuse(ErrClaims, "%q claim does not name this audience", Audience)
@@ -461,31 +465,6 @@ func dateClaim(claims map[string]any, name string) (time.Time, bool, error) {
 	}
 	whole, fraction := math.Modf(seconds)
 	return time.Unix(int64(whole), int64(fraction*1e9)), true, nil
-}
-
-// audienceClaim returns "aud" as a list (RFC 7519 §4.1.3).
-func audienceClaim(claims map[string]any) ([]string, error) {
-	switch aud := claims[Audience].(type) {
-	case nil:
-		if _, present := claims[Audience]; present {
-			return nil, refuse(ErrClaims, "%q claim is null", Audience)
-		}
-		return nil, nil
-	case string:
-		return []string{aud}, nil
-	case []any:
-		list := make([]string, 0, len(aud))
-		for _, item := range aud {
-			s, ok := item.(string)
-			if !ok {
-				return nil, refuse(ErrClaims, "%q claim holds a non-string", Audience)
-			}
-			list = append(list, s)
-		}
-		return list, nil
-	default:
-		return nil, refuse(ErrClaims, "%q claim is neither a string nor an array", Audience)
-	}
 }
 
 // tokenClaims converts strictly decoded claims to the shape [Parse]

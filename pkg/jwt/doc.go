@@ -24,7 +24,10 @@
 //	compact := token.String()
 //
 // Claim names are untyped string constants and a [ClaimsSet] is a plain
-// map, so claims are read by indexing: claims[jwt.Subject].(string).
+// map. Use [Get] for typed access, for example
+// sub, err := jwt.Get[string](claims, jwt.Subject). Use [ClaimsSet.Audiences]
+// to read either form of the audience claim. Read trusted values only after
+// verification.
 //
 // # Decoding
 //
