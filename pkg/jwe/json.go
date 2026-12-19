@@ -2,7 +2,6 @@ package jwe
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -128,12 +127,7 @@ type jsonWireRecip struct {
 	EncryptedKey *string        `json:"encrypted_key,omitempty"`
 }
 
-func (entry *jsonWireRecip) UnmarshalJSON(data []byte) error {
-	return strictjson.DecodeFields(data, map[string]any{
-		"header":        &entry.Header,
-		"encrypted_key": &entry.EncryptedKey,
-	})
-}
+var envelope = strictjson.Envelope[jsonWireRecip]()
 
 // ParseJSON parses a JWE in the general or flattened JSON Serialization.
 // It checks the structure, not the cryptography: call [Decrypter.DecryptJSON].
@@ -151,26 +145,8 @@ func (entry *jsonWireRecip) UnmarshalJSON(data []byte) error {
 // members are ignored. Member names are case-sensitive, and recognized
 // members cannot be null.
 func ParseJSON(data []byte) (*JSON, error) {
-	// encoding/json would replace invalid UTF-8 in an unprotected header
-	// with U+FFFD, exposing values that differ from the wire.
-	if !utf8.Valid(data) {
-		return nil, fmt.Errorf("%w: JSON serialization is not UTF-8", ErrMalformed)
-	}
-	if err := strictjson.CheckDuplicates(data); err != nil {
-		return nil, fmt.Errorf("%w: JSON serialization: %v", ErrMalformed, err)
-	}
 	var wire jsonWire
-	if err := strictjson.DecodeFields(data, map[string]any{
-		"protected":     &wire.Protected,
-		"unprotected":   &wire.Unprotected,
-		"header":        &wire.Header,
-		"encrypted_key": &wire.EncryptedKey,
-		"recipients":    &wire.Recipients,
-		"aad":           &wire.AAD,
-		"iv":            &wire.IV,
-		"ciphertext":    &wire.Ciphertext,
-		"tag":           &wire.Tag,
-	}); err != nil {
+	if err := strictjson.Unmarshal(data, &wire, envelope); err != nil {
 		return nil, fmt.Errorf("%w: JSON serialization: %v", ErrMalformed, err)
 	}
 	recipients := wire.Recipients
@@ -307,11 +283,8 @@ func decodeJSONSegment(segment, what string) ([]byte, error) {
 }
 
 func parseProtectedHeader(data []byte) (header.Parameters, error) {
-	if err := strictjson.CheckDuplicates(data); err != nil {
-		return nil, fmt.Errorf("%w: protected header: %v", ErrMalformed, err)
-	}
 	var h header.Parameters
-	if err := json.Unmarshal(data, &h); err != nil || h == nil {
+	if err := strictjson.Unmarshal(data, &h); err != nil || h == nil {
 		return nil, fmt.Errorf("%w: protected header is not a JSON object", ErrMalformed)
 	}
 	return h, nil
@@ -434,7 +407,7 @@ func (j *JSON) encodedProtected() string {
 	if len(j.Protected) == 0 {
 		return ""
 	}
-	protectedJSON, err := json.Marshal(j.Protected)
+	protectedJSON, err := strictjson.Marshal(j.Protected)
 	if err != nil {
 		return ""
 	}
@@ -516,7 +489,7 @@ func EncryptJSON(protected, unprotected header.Parameters, plaintext, aad []byte
 	}
 
 	if j.Protected != nil {
-		protectedJSON, err := json.Marshal(j.Protected)
+		protectedJSON, err := strictjson.Marshal(j.Protected)
 		if err != nil {
 			return nil, fmt.Errorf("jwe: encode protected header: %w", err)
 		}
@@ -573,7 +546,7 @@ func (j *JSON) General() ([]byte, error) {
 	for _, r := range j.Recipients {
 		wire.Recipients = append(wire.Recipients, r.wire())
 	}
-	return json.Marshal(wire)
+	return strictjson.Marshal(wire)
 }
 
 // Flattened returns the JWE in the flattened JSON Serialization, which
@@ -590,5 +563,5 @@ func (j *JSON) Flattened() ([]byte, error) {
 	wire := j.wire()
 	entry := j.Recipients[0].wire()
 	wire.Header, wire.EncryptedKey = entry.Header, entry.EncryptedKey
-	return json.Marshal(wire)
+	return strictjson.Marshal(wire)
 }

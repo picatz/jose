@@ -1,11 +1,13 @@
 package strictjson
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
 
-func TestCheckDuplicates(t *testing.T) {
+func TestUnmarshal(t *testing.T) {
 	for input, ok := range map[string]bool{
 		`{"alg":"ES256","kid":"1"}`:           true,
 		`{"a":{"b":1},"c":[{"b":2},{"b":3}]}`: true,
@@ -17,8 +19,44 @@ func TestCheckDuplicates(t *testing.T) {
 		`{"alg":`:                             false,
 		strings.Repeat("[", 100) + strings.Repeat("]", 100): false,
 	} {
-		if err := CheckDuplicates([]byte(input)); (err == nil) != ok {
-			t.Errorf("CheckDuplicates(%.40q) = %v, want ok=%v", input, err, ok)
+		if err := Unmarshal([]byte(input), new(any)); (err == nil) != ok {
+			t.Errorf("Unmarshal(%.40q) = %v, want ok=%v", input, err, ok)
 		}
+	}
+}
+
+func TestDepth(t *testing.T) {
+	for _, n := range []int{maxDepth, maxDepth + 1} {
+		data := strings.Repeat("[", n) + "0" + strings.Repeat("]", n)
+		if err := Unmarshal([]byte(data), new(any)); (err == nil) != (n == maxDepth) {
+			t.Errorf("depth %d: %v", n, err)
+		}
+	}
+	// Delimiters in strings and sibling containers do not increase depth.
+	data := `{"text":"` + strings.Repeat("{", 100) + `","items":[` + strings.Repeat("{},", 100) + `{}]}`
+	if err := Unmarshal([]byte(data), new(any)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStrictWire(t *testing.T) {
+	for _, raw := range []string{`{"a":1,"\u0061":2}`, `{"a":"\ud800"}`, "{\"a\":\"\xff\"}"} {
+		if err := Unmarshal([]byte(raw), new(any)); err == nil {
+			t.Errorf("decoded %q", raw)
+		}
+		if _, err := Marshal(json.RawMessage(raw)); err == nil {
+			t.Errorf("encoded %q", raw)
+		}
+	}
+}
+
+func TestPreserveNumbers(t *testing.T) {
+	var obj map[string]any
+	if err := Unmarshal([]byte(`{"x":[9007199254740993,1e400]}`), &obj, PreserveNumbers); err != nil {
+		t.Fatal(err)
+	}
+	want := []any{json.Number("9007199254740993"), json.Number("1e400")}
+	if !reflect.DeepEqual(obj["x"], want) {
+		t.Fatalf("got %#v", obj)
 	}
 }

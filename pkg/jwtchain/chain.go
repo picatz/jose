@@ -1,14 +1,11 @@
 package jwtchain
 
 import (
-	"bytes"
 	"crypto"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/base64url"
 	"github.com/picatz/jose/internal/strictjson"
@@ -263,22 +260,11 @@ func listsCritical(h header.Parameters, name string) bool {
 }
 
 // decodeClaims decodes a JWT claims set, refusing invalid UTF-8, duplicate
-// names and trailing data, and keeping numbers as [json.Number].
+// names and trailing data, and keeping numbers as json.Number.
 func decodeClaims(payload []byte) (jwt.ClaimsSet, error) {
-	if !utf8.Valid(payload) {
-		return nil, fmt.Errorf("%w: claims are not valid UTF-8", ErrFormat)
-	}
-	if err := strictjson.CheckDuplicates(payload); err != nil {
-		return nil, fmt.Errorf("%w: claims: %v", ErrFormat, err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
 	var claims jwt.ClaimsSet
-	if err := decoder.Decode(&claims); err != nil || claims == nil {
+	if err := strictjson.Unmarshal(payload, &claims, strictjson.PreserveNumbers); err != nil || claims == nil {
 		return nil, fmt.Errorf("%w: claims are not a JSON object", ErrFormat)
-	}
-	if decoder.More() {
-		return nil, fmt.Errorf("%w: trailing data after claims", ErrFormat)
 	}
 	return claims, nil
 }

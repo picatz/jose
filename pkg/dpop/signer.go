@@ -3,12 +3,12 @@ package dpop
 import (
 	"crypto"
 	"crypto/rand"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/picatz/jose/internal/base64url"
+	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
 	"github.com/picatz/jose/pkg/jwk"
@@ -145,7 +145,7 @@ func (s *Signer) Proof(method, uri string, opts ProofOptions) (string, error) {
 	if opts.Nonce != "" {
 		claims[ClaimNonce] = opts.Nonce
 	}
-	payload, err := json.Marshal(claims)
+	payload, err := strictjson.Marshal(claims)
 	if err != nil {
 		return "", fmt.Errorf("dpop: encode claims: %w", err)
 	}

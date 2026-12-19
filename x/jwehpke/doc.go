@@ -1,5 +1,3 @@
-//go:build go1.26
-
 // Package jwehpke implements experimental single-recipient JWE with
 // [crypto/hpke] in Base mode, following [draft-ietf-jose-hpke-encrypt-22].
 // Its API and wire format may change with the draft.

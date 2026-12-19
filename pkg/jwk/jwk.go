@@ -1,7 +1,6 @@
 package jwk
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -110,25 +109,12 @@ type Set struct {
 //
 // Errors wrap [ErrFormat].
 func ParseSet(data []byte) (*Set, error) {
-	if err := strictjson.CheckDuplicates(data); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrFormat, err)
-	}
-	// RFC 7517 §5.1 names "keys" exactly. Struct decoding also matches
-	// case variants, which may be unrelated extension members.
-	var members map[string]json.RawMessage
-	if err := json.Unmarshal(data, &members); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrFormat, err)
-	}
-	raw, ok := members["keys"]
-	if !ok {
-		return nil, fmt.Errorf("%w: missing %q", ErrFormat, "keys")
-	}
 	set := new(Set)
-	if err := json.Unmarshal(raw, &set.Keys); err != nil {
-		return nil, fmt.Errorf("%w: keys: %v", ErrFormat, err)
+	if err := strictjson.Unmarshal(data, set); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrFormat, err)
 	}
 	if set.Keys == nil {
-		return nil, fmt.Errorf("%w: keys must be an array of objects", ErrFormat)
+		return nil, fmt.Errorf("%w: missing or null keys", ErrFormat)
 	}
 	if err := set.checkKeyIDs(); err != nil {
 		return nil, err

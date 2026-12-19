@@ -3,7 +3,6 @@ package jwtchain
 import (
 	"crypto"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/picatz/jose/internal/base64url"
+	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
 	"github.com/picatz/jose/pkg/jwk"
@@ -228,7 +228,7 @@ func Derive(parent *Chain, key crypto.Signer, r Restriction, opts ...DeriveOptio
 	if config.embed {
 		h[HeaderParentToken] = parentToken
 	}
-	payload, err := json.Marshal(claims)
+	payload, err := strictjson.Marshal(claims)
 	if err != nil {
 		return nil, fmt.Errorf("jwtchain: claims: %w", err)
 	}

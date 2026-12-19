@@ -1,5 +1,3 @@
-//go:build go1.26
-
 package jwehpke
 
 import (
@@ -7,9 +5,9 @@ import (
 	"crypto/cipher"
 	"crypto/hpke"
 	"crypto/rand"
-	"encoding/json"
 
 	"github.com/picatz/jose/internal/base64url"
+	"github.com/picatz/jose/internal/strictjson"
 )
 
 func (s Suite) seal(key hpke.PublicKey, plaintext, aad []byte) (message, error) {
@@ -29,7 +27,7 @@ func (s Suite) seal(key hpke.PublicKey, plaintext, aad []byte) (message, error) 
 		h["enc"] = string(s.Encryption)
 		h["ek"] = base64url.Encode(enc)
 	}
-	protected, err := json.Marshal(h)
+	protected, err := strictjson.Marshal(h)
 	if err != nil {
 		return message{}, err
 	}

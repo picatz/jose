@@ -21,6 +21,8 @@ the RFC section behind each behaviour.
 
 ## Install
 
+Requires Go 1.27 or later with the default JSON v2 support enabled.
+
 ```console
 $ go get github.com/picatz/jose@latest
 ```
@@ -161,7 +163,7 @@ both a classical and a post-quantum signature.
 | [`jwa`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwa), [`header`](https://pkg.go.dev/github.com/picatz/jose/pkg/header) | Algorithm identifiers and header parameters |
 | [`josetest`](https://pkg.go.dev/github.com/picatz/jose/pkg/josetest) | Test helpers in the spirit of `httptest`: fresh keys, signed tokens and a JWKS server |
 
-The experimental [`x/jwehpke`](x/jwehpke) package uses Go 1.26 or newer for
+The experimental [`x/jwehpke`](x/jwehpke) package supports
 single-recipient HPKE encryption. Its draft wire format and API may change.
 
 Only the `*http` packages import `net/http`, so offline programs link no HTTP

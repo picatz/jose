@@ -2,7 +2,6 @@ package dpophttp
 
 import (
 	"bytes"
-	"encoding/json"
 	"io"
 	"net/http"
 	"slices"
@@ -27,12 +26,13 @@ func asksForNonce(resp *http.Response) bool {
 		// Preserve the original response, including a read error, when the
 		// caller should handle it.
 		resp.Body = &restoredBody{head: bytes.NewReader(head), err: err, ReadCloser: resp.Body}
-		if err != nil || len(head) > limit || strictjson.CheckDuplicates(head) != nil {
+		if err != nil || len(head) > limit {
 			return false
 		}
-		var fields map[string]json.RawMessage
-		var code string
-		return json.Unmarshal(head, &fields) == nil && json.Unmarshal(fields["error"], &code) == nil && code == dpop.ErrorUseNonce
+		var response struct {
+			Code string `json:"error"`
+		}
+		return strictjson.Unmarshal(head, &response) == nil && response.Code == dpop.ErrorUseNonce
 	}
 	return false
 }
