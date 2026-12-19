@@ -45,6 +45,13 @@
 // [KeysFromSet] for a parsed JWK Set, or a refreshing source such as
 // jwkhttp.Keys, which serves a remote JWKS URL.
 //
+// # Reading verified claims
+//
+// [Get] reads a claim as a specific Go type without conversion. Use
+// [errors.Is] with [ErrClaimNotFound] to handle an absent optional claim.
+// A present but mistyped value wraps [ErrClaims]. [ClaimsSet.Audiences]
+// reads either form of the audience claim.
+//
 // # Confirmation
 //
 // [ConfirmationFor] builds a "cnf" claim that binds a token to a holder's

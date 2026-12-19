@@ -104,11 +104,11 @@ type Chain struct {
 
 // token is one compact JWS in a chain.
 type token struct {
-	raw       string
-	signature *jws.Signature
-	claims    jwt.ClaimsSet
-	parent    *ni.URI // nil for the root
-	embeds    bool    // carries its parent in "prt"
+	raw            string
+	signature      *jws.Signature
+	claims         jwt.ClaimsSet
+	parent         *ni.URI // nil for the root
+	embeddedParent string  // validated "prt", empty when absent
 }
 
 // Parse parses a chain in any of its forms: a bare root, tokens joined by
@@ -163,8 +163,8 @@ func parse(input string, maxLinks, maxSize int) (*Chain, error) {
 		}
 		var parent string
 		switch {
-		case t.embeds:
-			parent = t.signature.Header[HeaderParentToken].(string)
+		case t.embeddedParent != "":
+			parent = t.embeddedParent
 			// A presenter may send an embedded parent again; it must be
 			// the same token.
 			if n := len(pending); n > 0 && pending[n-1] == parent {
@@ -228,10 +228,11 @@ func parseToken(raw string) (*token, error) {
 	}
 	t.parent = &parent
 	if embedded, ok := h[HeaderParentToken]; ok {
-		if s, ok := embedded.(string); !ok || s == "" || strings.Contains(s, Separator) {
+		s, ok := embedded.(string)
+		if !ok || s == "" || strings.Contains(s, Separator) {
 			return nil, fmt.Errorf("%w: %q must be one compact token", ErrFormat, HeaderParentToken)
 		}
-		t.embeds = true
+		t.embeddedParent = s
 	}
 	return t, nil
 }
@@ -288,7 +289,7 @@ func decodeClaims(payload []byte) (jwt.ClaimsSet, error) {
 func (c *Chain) String() string {
 	var parts []string
 	for i, t := range c.tokens {
-		if i+1 < len(c.tokens) && c.tokens[i+1].embeds {
+		if i+1 < len(c.tokens) && c.tokens[i+1].embeddedParent != "" {
 			continue
 		}
 		parts = append(parts, t.raw)
