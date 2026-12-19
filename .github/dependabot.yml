@@ -9,6 +9,6 @@ updates:
         patterns:
           - "github/codeql-action*"
   - package-ecosystem: gomod
-    directory: "/"
+    directories: ["/", "/tools"]
     schedule:
       interval: weekly

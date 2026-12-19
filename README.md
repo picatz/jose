@@ -113,6 +113,12 @@ code. Asymmetric signing accepts any `crypto.Signer`, so keys held in
 hardware (PIV, TPM, Secure Enclave) or a remote KMS sign like in-memory keys;
 JWE decryption accepts `jwe.KeyAgreement` and `crypto.Decrypter` likewise.
 
+## Optional Go tooling
+
+[**josevet**](tools) checks for type assertions that can panic and suggests
+named constants for JOSE keys. It lives in a separate Go module and works
+with `go vet -vettool`.
+
 ## Security defaults
 
 - The algorithm comes from an allowlist, never from the token alone; `none` is never accepted and `jwt.New` will not mint it.
