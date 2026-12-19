@@ -84,10 +84,10 @@ func TestTransportNonceScopeAndRotation(t *testing.T) {
 		if p.Nonce != want {
 			t.Errorf("call %d nonce %q, want %q", calls, p.Nonce, want)
 		}
-		resp := &http.Response{StatusCode: 200, Header: make(http.Header), Body: http.NoBody}
+		resp := &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: http.NoBody}
 		switch calls {
 		case 1:
-			resp.StatusCode = 400
+			resp.StatusCode = http.StatusBadRequest
 			resp.Body = io.NopCloser(strings.NewReader(`{"error":"use_dpop_nonce"}`))
 			resp.Header.Set(dpop.NonceHeaderName, "first")
 			// Another in-flight request already received the same challenge.
@@ -110,7 +110,7 @@ func TestTransportNonceScopeAndRotation(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		if !body.closed || resp.StatusCode != 200 || req.Header.Get(dpop.HeaderName) != "" {
+		if !body.closed || resp.StatusCode != http.StatusOK || req.Header.Get(dpop.HeaderName) != "" {
 			t.Fatal("wrong body ownership, result or request mutation")
 		}
 	}
@@ -125,7 +125,7 @@ func TestTransportCrossOriginRedirect(t *testing.T) {
 	tr.AccessToken = func(*http.Request) (string, error) { lookups.Add(1); return "bound", nil }
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
 	defer target.Close()
-	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL, 302) }))
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL, http.StatusFound) }))
 	defer origin.Close()
 	client := http.Client{Transport: tr}
 	resp, err := client.Get(origin.URL)
@@ -145,7 +145,7 @@ func TestTransportNonReplayable(t *testing.T) {
 		r.Body.Close()
 		h := make(http.Header)
 		h.Set(dpop.NonceHeaderName, "challenge")
-		return &http.Response{StatusCode: 400, Header: h, Body: io.NopCloser(strings.NewReader(`{"error":"use_dpop_nonce"}`))}, nil
+		return &http.Response{StatusCode: http.StatusBadRequest, Header: h, Body: io.NopCloser(strings.NewReader(`{"error":"use_dpop_nonce"}`))}, nil
 	})
 	req := httptest.NewRequest(http.MethodPost, "https://as.example/token", strings.NewReader("one shot"))
 	resp, err := tr.RoundTrip(req)
@@ -153,7 +153,7 @@ func TestTransportNonReplayable(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if calls != 1 || resp.StatusCode != 400 {
+	if calls != 1 || resp.StatusCode != http.StatusBadRequest {
 		t.Fatal("retried one-shot request")
 	}
 	rejected := errors.New("token unavailable")
@@ -173,7 +173,7 @@ func TestTransportStopsAfterOneRetry(t *testing.T) {
 		h := make(http.Header)
 		h.Set("WWW-Authenticate", `DPoP error="use_dpop_nonce"`)
 		h.Set(dpop.NonceHeaderName, []string{"first", "second"}[calls-1])
-		return &http.Response{StatusCode: 401, Header: h, Body: http.NoBody}, nil
+		return &http.Response{StatusCode: http.StatusUnauthorized, Header: h, Body: http.NoBody}, nil
 	})
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://api.example/data", nil)
 	if err != nil {
@@ -185,7 +185,29 @@ func TestTransportStopsAfterOneRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if calls != 2 || resp.StatusCode != 401 {
+	if calls != 2 || resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("calls %d, status %d", calls, resp.StatusCode)
+	}
+}
+
+func TestProofForRequestDefaultMethod(t *testing.T) {
+	signer := testTransport(t).Signer
+	req := httptest.NewRequest(http.MethodGet, "https://api.example/items", nil)
+	req.Method = "" // The HTTP client sends GET for an empty method.
+	proof, err := dpophttp.ProofForRequest(signer, req, dpop.ProofOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Method != "" {
+		t.Fatal("ProofForRequest changed the caller's request")
+	}
+	v := dpop.Verifier{Algorithms: []jwa.Algorithm{jwa.ES256}}
+	expected := dpop.Request{Method: http.MethodGet, URI: req.URL.String(), Thumbprint: signer.Thumbprint()}
+	if _, err := v.Verify(t.Context(), proof, expected); err != nil {
+		t.Fatal(err)
+	}
+	expected.Method = http.MethodPost
+	if _, err := v.Verify(t.Context(), proof, expected); !errors.Is(err, dpop.ErrInvalidProof) {
+		t.Fatalf("POST: %v", err)
 	}
 }

@@ -34,7 +34,7 @@ func TestAuthorizationServerChallenge(t *testing.T) {
 		`{"ERROR":"use_dpop_nonce"}`:                             false,
 		`{"error":"use_dpop_nonce"}` + strings.Repeat(" ", 4096): false,
 	} {
-		resp := &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(body))}
+		resp := &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader(body))}
 		if got := asksForNonce(resp); got != want {
 			t.Errorf("challenge = %v, want %v", got, want)
 		}

@@ -1,6 +1,7 @@
 package dpophttp
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 
@@ -14,10 +15,7 @@ func ProofForRequest(s *dpop.Signer, r *http.Request, opts dpop.ProofOptions) (s
 	if s == nil || r == nil || r.URL == nil {
 		return "", fmt.Errorf("dpophttp: nil signer or request")
 	}
-	method := r.Method
-	if method == "" {
-		method = http.MethodGet
-	}
+	method := cmp.Or(r.Method, http.MethodGet)
 	return s.Proof(method, r.URL.String(), opts)
 }
 
