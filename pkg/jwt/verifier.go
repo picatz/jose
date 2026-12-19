@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/picatz/jose/internal/akp"
 	"github.com/picatz/jose/internal/base64url"
 	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
@@ -33,8 +34,8 @@ const (
 	MaxCandidateKeys = 8
 )
 
-// DefaultAlgorithms are the algorithms a zero [Verifier] accepts: every
-// asymmetric JWS algorithm this module implements. HMAC algorithms must be
+// DefaultAlgorithms are the algorithms a zero [Verifier] accepts.
+// ML-DSA requires explicit opt-in. HMAC algorithms must be
 // listed in [Verifier.Algorithms] explicitly, and "none" is never accepted.
 var DefaultAlgorithms = []jwa.Algorithm{
 	jwa.ES256, jwa.ES384, jwa.ES512,
@@ -111,11 +112,9 @@ func (k Keys) Keys(_ context.Context, kid string) ([]Key, error) {
 // "use" is "sig" or absent and whose "key_ops", if present, include
 // "verify". Each key's "kid" and "alg" carry over. A set that holds a
 // private or symmetric key is refused, since a published set never should.
-// As RFC 7517 §5 recommends, a key whose "kty" is not EC, RSA or OKP, or
-// whose curve no signature here uses (such as secp256k1, Ed448 or X25519),
-// is ignored, so a provider can publish a new key type next to the old
-// ones; any other key must be well formed, and a set whose keys are all
-// ignored is refused with [jwk.ErrFormat].
+// Following RFC 7517 §5, KeysFromSet skips unsupported key types, curves
+// and AKP algorithms. Other keys must be well formed. If all key types,
+// curves or AKP algorithms are unsupported, it returns [jwk.ErrFormat].
 //
 // https://www.rfc-editor.org/rfc/rfc7517.html#section-4.2
 func KeysFromSet(set *jwk.Set) (Keys, error) {
@@ -165,6 +164,8 @@ func unrecognizedKey(key jwk.Key) bool {
 	}
 	crv, named := key[jwk.Curve].(string)
 	switch kty {
+	case jwk.KeyTypeAKP:
+		return akp.Unknown(key[jwk.Algorithm])
 	case jwk.KeyTypeRSA:
 		return false
 	case jwk.KeyTypeEC:
