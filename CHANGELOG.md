@@ -5,6 +5,12 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+### Post-quantum signatures
+
+- Go 1.27+ builds support RFC 9964 ML-DSA-44, ML-DSA-65 and ML-DSA-87
+  in JWS and JWT, AKP keys and thumbprints. JWT, DPoP and chain verifiers
+  require explicit opt-in. All builds recognize `priv` as private key material.
+
 ### Stability
 
 - The module reached the reviewed rung of the Keyblade stability ladder on
