@@ -209,3 +209,26 @@ func ExampleJWKS() {
 	fmt.Println(token.Claims[jwt.Subject])
 	// Output: alice
 }
+
+func TestMLDSA(t *testing.T) {
+	for _, alg := range []jwa.Algorithm{jwa.MLDSA44, jwa.MLDSA65, jwa.MLDSA87} {
+		t.Run(string(alg), func(t *testing.T) {
+			if !jwa.IsAsymmetricSignature(alg) {
+				if !fails(func(tb testing.TB) { josetest.Key(tb, alg) }) {
+					t.Fatal("generated an unsupported key")
+				}
+				return
+			}
+			key := josetest.Key(t, alg)
+			srv := josetest.JWKS(t, key)
+			verifier := jwt.Verifier{
+				Keys:   &jwkhttp.Keys{URL: srv.URL},
+				Issuer: "issuer", Audience: "api", Algorithms: []jwa.Algorithm{alg},
+			}
+			token := josetest.Token(t, key, jwt.ClaimsSet{jwt.Issuer: "issuer", jwt.Audience: "api", jwt.ExpirationTime: time.Now().Add(time.Hour)})
+			if _, err := verifier.Verify(t.Context(), token); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

@@ -29,8 +29,8 @@ const (
 	DefaultMaxSize = 8 << 10
 )
 
-// DefaultAlgorithms are the algorithms a zero [Verifier] accepts: every
-// asymmetric JWS algorithm this module implements. RFC 9449 §4.3 forbids
+// DefaultAlgorithms are the algorithms a zero [Verifier] accepts.
+// ML-DSA requires explicit opt-in. RFC 9449 §4.3 forbids
 // "none" and symmetric algorithms, which are never accepted.
 var DefaultAlgorithms = []jwa.Algorithm{
 	jwa.ES256, jwa.ES384, jwa.ES512,

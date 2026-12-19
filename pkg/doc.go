@@ -45,13 +45,13 @@
 //   - jws: [RFC 7515] JSON Web Signature, with the compact serialization
 //     ([RFC 7515 §7.1]), the JSON serialization ([RFC 7515 §7.2]) and detached
 //     content ([RFC 7515 Appendix F]); [RFC 7797] JWS Unencoded Payload Option
-//     ("b64": false); the Ed25519 signatures of [RFC 8037].
+//     ("b64": false); Ed25519 ([RFC 8037]) and ML-DSA ([RFC 9964]).
 //   - jwe: [RFC 7516] JSON Web Encryption ([RFC 7516 §7.1] compact,
 //     [RFC 7516 §7.2] JSON), with the key management and content encryption
 //     algorithms of [RFC 7518] ([RFC 7518 §4], [RFC 7518 §5]) and the X25519
 //     key agreement of [RFC 8037] ([RFC 8037 §3.2]).
 //   - jwk: [RFC 7517] JSON Web Key and JWK Set ([RFC 7517 §4], [RFC 7517 §5]),
-//     with the key parameters of [RFC 7518 §6] and [RFC 8037 §2].
+//     with the key parameters of [RFC 7518 §6], [RFC 8037 §2] and [RFC 9964].
 //   - jwk/thumbprint: [RFC 7638] JWK Thumbprint ([RFC 7638 §3]) and [RFC 9278]
 //     JWK Thumbprint URI.
 //   - jwa: [RFC 7518] JSON Web Algorithms (signatures in [RFC 7518 §3]).
@@ -107,6 +107,7 @@
 // [RFC 8693 §4]: https://www.rfc-editor.org/rfc/rfc8693.html#section-4
 // [RFC 6750 §2.1]: https://www.rfc-editor.org/rfc/rfc6750.html#section-2.1
 // [RFC 8725 §3.10]: https://www.rfc-editor.org/rfc/rfc8725.html#section-3.10
+// [RFC 9964]: https://www.rfc-editor.org/rfc/rfc9964.html
 // [RFC 9449 §4]: https://www.rfc-editor.org/rfc/rfc9449.html#section-4
 // [RFC 9449 §8]: https://www.rfc-editor.org/rfc/rfc9449.html#section-8
 // [RFC 9449 §9]: https://www.rfc-editor.org/rfc/rfc9449.html#section-9

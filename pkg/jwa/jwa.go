@@ -1,11 +1,6 @@
 package jwa
 
-import (
-	"crypto/ecdsa"
-	"crypto/ed25519"
-	"crypto/rsa"
-	"errors"
-)
+import "errors"
 
 var (
 	// ErrUnknownAlgorithm is returned when an algorithm is not recognized or supported.
@@ -22,14 +17,14 @@ var (
 // This may be a shared secret key, such as a []byte or string, but
 // this is not recommended.
 type PrivateKey interface {
-	*rsa.PrivateKey | *ecdsa.PrivateKey | ed25519.PrivateKey | []byte | string
+	asymmetricPrivateKey | SymmetricKey
 }
 
 // PublicKey is a type that can be used to verify JOSE objects (JWS, JWT) using
 // an asymmetric algorithm, such as *[crypto/rsa.PublicKey] or *[crypto/ecdsa.PublicKey]
 // or [crypto/ed25519.PublicKey].
 type PublicKey interface {
-	*rsa.PublicKey | *ecdsa.PublicKey | ed25519.PublicKey
+	asymmetricPublicKey
 }
 
 // SymmetricKey is a type that can be used to sign or verify JOSE objects (JWS, JWT) using
