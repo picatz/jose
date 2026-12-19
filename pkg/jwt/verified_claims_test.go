@@ -1,0 +1,65 @@
+package jwt_test
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/picatz/jose/pkg/jws"
+	"github.com/picatz/jose/pkg/jwt"
+)
+
+func TestVerifiedClaimTypes(t *testing.T) {
+	f := newVerifierFixture(t)
+	for _, tc := range []struct {
+		name  string
+		claim string
+		value any
+	}{
+		{"numeric ID", jwt.ID, 42},
+		{"null ID", jwt.ID, nil},
+		{"overflow", "limit", json.Number("1e400")},
+		{"nested overflow", "limits", []any{map[string]any{"amount": json.Number("-1e400")}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := f.sign(t, func(_ jws.Header, c map[string]any) { c[tc.claim] = tc.value })
+			token, err := f.verifier.Verify(t.Context(), raw)
+			if token != nil || !errors.Is(err, jwt.ErrInvalidToken) || !errors.Is(err, jwt.ErrClaims) {
+				t.Fatalf("Verify error = %v, want invalid claims", err)
+			}
+		})
+	}
+}
+
+// Compare nested numeric claims against encoding/json's float64 decoding.
+func FuzzVerifiedNumber(f *testing.F) {
+	for _, s := range []string{"0", "-0.25", "1e308", "1e309", "-1e400", "9007199254740993"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if len(s) > 128 || s == "" {
+			return
+		}
+		n := json.Number(s)
+		if _, err := json.Marshal(n); err != nil {
+			return
+		}
+		fx := newVerifierFixture(t)
+		raw := fx.sign(t, func(_ jws.Header, c map[string]any) { c[jwt.ID] = "abc"; c["values"] = []any{n} })
+		token, err := fx.verifier.Verify(t.Context(), raw)
+		var want float64
+		if json.Unmarshal([]byte(s), &want) != nil {
+			if !errors.Is(err, jwt.ErrClaims) {
+				t.Fatalf("out-of-range number: %v", err)
+			}
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		values, err := jwt.Get[[]any](token.Claims, "values")
+		if err != nil || len(values) != 1 || values[0] != want {
+			t.Fatalf("values = %v, %v, want [%v]", values, err, want)
+		}
+	})
+}

@@ -434,28 +434,44 @@ func clone(v jwk.Key, extra map[string]any) jwk.Key {
 }
 
 func ExampleVerifier() {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	claims, _ := json.Marshal(map[string]any{
-		"iss": "https://issuer.example",
-		"sub": "alice",
-		"aud": "https://api.example",
-		"exp": time.Now().Add(time.Minute).Unix(),
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	claims, err := json.Marshal(jwt.ClaimsSet{
+		jwt.Issuer:         "https://issuer.example",
+		jwt.ID:             "token-123",
+		jwt.Audience:       "https://api.example",
+		jwt.ExpirationTime: time.Now().Add(time.Minute).Unix(),
 	})
-	signed, _ := jws.New(jws.Header{header.Algorithm: jwa.ES256, header.Type: "at+jwt"}, claims, key)
+	if err != nil {
+		panic(err)
+	}
+	signed, err := jws.New(jws.Header{header.Algorithm: jwa.ES256, header.Type: "at+jwt"}, claims, key)
+	if err != nil {
+		panic(err)
+	}
 
-	verifier := &jwt.Verifier{
-		Keys:     jwt.Keys{{Public: key.Public()}},
-		Types:    []string{"at+jwt"},
-		Issuer:   "https://issuer.example",
-		Audience: "https://api.example",
+	verifier := jwt.Verifier{
+		Keys:       jwt.Keys{{Algorithm: jwa.ES256, Public: key.Public()}},
+		Algorithms: []jwa.Algorithm{jwa.ES256},
+		Types:      []string{"at+jwt"},
+		Issuer:     "https://issuer.example",
+		Audience:   "https://api.example",
 	}
 	token, err := verifier.Verify(context.Background(), signed.String())
 	if err != nil {
 		fmt.Println("refused:", err)
 		return
 	}
-	fmt.Println(token.Claims[jwt.Subject])
-	// Output: alice
+	// This application requires a nonempty ID for its revocation lookup.
+	id, err := jwt.Get[string](token.Claims, jwt.ID)
+	if err != nil || id == "" {
+		fmt.Println("missing or invalid token ID")
+		return
+	}
+	fmt.Println(verifier.Issuer, id)
+	// Output: https://issuer.example token-123
 }
 
 func TestNewRefusesUnsecuredTokens(t *testing.T) {

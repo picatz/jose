@@ -12,7 +12,7 @@
 // (alg "none", [RFC 7519 §6]).
 //
 // Claim names are untyped string constants and a [ClaimsSet] is a plain
-// map. Use a checked type assertion when reading a claim such as [Subject].
+// map. Use [Get] to read a claim such as [Subject].
 //
 // # Decoding
 //
@@ -23,8 +23,9 @@
 //
 // # Verifying
 //
-// Key replay and revocation caches on the "jti" claim, never on the raw
-// token string: ECDSA signatures are malleable, so the holder of a valid
+// When using replay or revocation caches, require a nonempty "jti" and
+// scope it to the verified issuer. Avoid using the raw token string.
+// ECDSA signatures are malleable, so the holder of a valid
 // ES256, ES384 or ES512 token can derive another valid string for it.
 //
 // A [Verifier] checks the signature and the claims in one call, and is the
@@ -50,7 +51,8 @@
 // [Get] reads a claim as a specific Go type without conversion. Use
 // [errors.Is] with [ErrClaimNotFound] to handle an absent optional claim.
 // A present but mistyped value wraps [ErrClaims]. [ClaimsSet.Audiences]
-// reads either form of the audience claim.
+// reads either form of the audience claim. A verified "jti", if present,
+// is a string. Numbers outside the float64 range cause [ErrClaims].
 //
 // # Confirmation
 //
