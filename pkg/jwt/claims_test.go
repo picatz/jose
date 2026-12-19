@@ -1,11 +1,13 @@
 package jwt_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/picatz/jose/pkg/jws"
 	"github.com/picatz/jose/pkg/jwt"
@@ -156,4 +158,37 @@ func TestClaimErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Audiences should give the same result for an application-created
+// ClaimsSet and the string or []any produced by encoding/json.
+func FuzzAudienceRoundTrip(f *testing.F) {
+	f.Add("api", "other", true)
+	f.Add("api", "", false)
+	f.Add("service", "service", true)
+	f.Fuzz(func(t *testing.T, first, second string, array bool) {
+		if !utf8.ValidString(first) || !utf8.ValidString(second) {
+			t.Skip()
+		}
+		claims := jwt.ClaimsSet{jwt.Audience: first}
+		want := []string{first}
+		if array {
+			want = append(want, second)
+			claims[jwt.Audience] = slices.Clone(want)
+		}
+		wire, err := json.Marshal(claims)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded jwt.ClaimsSet
+		if err := json.Unmarshal(wire, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []jwt.ClaimsSet{claims, decoded} {
+			got, err := c.Audiences()
+			if err != nil || !slices.Equal(got, want) {
+				t.Fatalf("Audiences = %q, %v, want %q", got, err, want)
+			}
+		}
+	})
 }
