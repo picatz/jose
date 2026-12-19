@@ -3,6 +3,7 @@ package thumbprint_test
 import (
 	"crypto"
 	"encoding/json"
+	"maps"
 	"testing"
 
 	"github.com/picatz/jose/pkg/jwk"
@@ -39,9 +40,7 @@ func FuzzGenerate(f *testing.F) {
 			t.Fatalf("zero hash differs from SHA-256: %v", err)
 		}
 		extended := jwk.Key{"kid": "x", "use": "sig", "d": "AAAA"}
-		for name, v := range key {
-			extended[name] = v
-		}
+		maps.Copy(extended, key)
 		extended["kid"], extended["use"] = "x", "sig"
 		if other, err := thumbprint.Generate(extended, crypto.SHA256); err != nil || string(other) != string(sum) {
 			t.Fatalf("optional members changed the thumbprint: %v", err)
