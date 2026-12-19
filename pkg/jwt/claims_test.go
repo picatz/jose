@@ -42,7 +42,10 @@ func TestAudiences(t *testing.T) {
 		value any
 		want  []string
 	}{
-		{"api", []string{"api"}}, {[]string{"a", "b", "a"}, []string{"a", "b", "a"}}, {[]any{"a", "b"}, []string{"a", "b"}}, {[]string{}, []string{}},
+		{"api", []string{"api"}},
+		{[]string{"a", "b", "a"}, []string{"a", "b", "a"}},
+		{[]any{"a", "b"}, []string{"a", "b"}},
+		{[]string{}, []string{}},
 	} {
 		c := jwt.ClaimsSet{jwt.Audience: tc.value}
 		got, err := c.Audiences()
@@ -99,5 +102,58 @@ func TestVerifiedAudiences(t *testing.T) {
 		if sub, err := jwt.Get[string](token.Claims, jwt.Subject); err != nil || sub != "alice" {
 			t.Fatalf("subject = %q, %v", sub, err)
 		}
+	}
+}
+
+func ExampleGet_optional() {
+	// Only an absent claim should select the application's default.
+	for _, claims := range []jwt.ClaimsSet{{}, {"limit": float64(0)}, {"limit": nil}} {
+		limit, err := jwt.Get[float64](claims, "limit")
+		switch {
+		case errors.Is(err, jwt.ErrClaimNotFound):
+			limit = 10
+		case err != nil:
+			fmt.Println("invalid limit")
+			continue
+		}
+		fmt.Println(limit)
+	}
+	// Output:
+	// 10
+	// 0
+	// invalid limit
+}
+
+func TestClaimErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		claims      jwt.ClaimsSet
+		want, other error
+	}{
+		{"absent", nil, jwt.ErrClaimNotFound, jwt.ErrClaims},
+		{"null", jwt.ClaimsSet{jwt.Audience: nil}, jwt.ErrClaims, jwt.ErrClaimNotFound},
+		{"wrong type", jwt.ClaimsSet{jwt.Audience: 42}, jwt.ErrClaims, jwt.ErrClaimNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, getErr := jwt.Get[string](tc.claims, jwt.Audience)
+			_, audErr := tc.claims.Audiences()
+			for _, err := range []error{getErr, audErr} {
+				wrapped := fmt.Errorf("reading audience: %w", err)
+				if !errors.Is(wrapped, tc.want) || errors.Is(wrapped, tc.other) || errors.Is(wrapped, jwt.ErrInvalidToken) {
+					t.Errorf("unexpected claim error: %v", err)
+				}
+			}
+			f := newVerifierFixture(t)
+			raw := f.sign(t, func(_ jws.Header, c map[string]any) {
+				delete(c, jwt.Audience)
+				if v, ok := tc.claims[jwt.Audience]; ok {
+					c[jwt.Audience] = v
+				}
+			})
+			_, err := f.verifier.Verify(t.Context(), raw)
+			if !errors.Is(err, jwt.ErrInvalidToken) || !errors.Is(err, jwt.ErrClaims) {
+				t.Errorf("Verify = %v", err)
+			}
+		})
 	}
 }

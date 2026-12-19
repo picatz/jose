@@ -24,10 +24,7 @@
 //	compact := token.String()
 //
 // Claim names are untyped string constants and a [ClaimsSet] is a plain
-// map. Use [Get] for typed access, for example
-// sub, err := jwt.Get[string](claims, jwt.Subject). Use [ClaimsSet.Audiences]
-// to read either form of the audience claim. Read trusted values only after
-// verification.
+// map. Use a checked type assertion when reading a claim such as [Subject].
 //
 // # Decoding
 //
@@ -64,6 +61,13 @@
 // A Verifier gets its keys from a [KeySource]: [Keys] for a fixed list,
 // [KeysFromSet] for a parsed JWK Set, or a refreshing source such as
 // jwkhttp.Keys, which serves a remote JWKS URL.
+//
+// # Reading verified claims
+//
+// [Get] reads a claim as a specific Go type without conversion. Use
+// [errors.Is] with [ErrClaimNotFound] to handle an absent optional claim.
+// A present but mistyped value wraps [ErrClaims]. [ClaimsSet.Audiences]
+// reads either form of the audience claim.
 //
 // # Confirmation
 //

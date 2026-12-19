@@ -63,8 +63,9 @@ var (
 	// ErrNotYetValid reports a token before its "nbf", or issued in the
 	// future.
 	ErrNotYetValid = errors.New("jwt: token not yet valid")
-	// ErrClaims reports a registered claim that is missing, malformed, or
-	// names another issuer or audience.
+	// ErrClaims reports a malformed claim or a claim that fails verification.
+	// For a missing value, [Get] and [ClaimsSet.Audiences] return an error
+	// wrapping [ErrClaimNotFound] instead.
 	ErrClaims = errors.New("jwt: claims not accepted")
 )
 

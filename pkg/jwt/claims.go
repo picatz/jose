@@ -32,7 +32,8 @@ const (
 // https://www.rfc-editor.org/rfc/rfc7519.html#section-4
 type ClaimsSet map[string]any
 
-// ErrClaimNotFound reports that a requested claim is absent.
+// ErrClaimNotFound reports an absent claim in [Get] or [ClaimsSet.Audiences].
+// Test for it with [errors.Is]. A present JSON null wraps [ErrClaims].
 var ErrClaimNotFound = errors.New("jwt: claim not found")
 
 // Get returns the value of name as a T without converting it. It returns
@@ -47,6 +48,9 @@ func Get[T any](claims ClaimsSet, name string) (T, error) {
 	if !present {
 		return zero, fmt.Errorf("%w: %q", ErrClaimNotFound, name)
 	}
+	if value == nil {
+		return zero, fmt.Errorf("%w: %q is null", ErrClaims, name)
+	}
 	v, ok := value.(T)
 	if !ok {
 		return zero, fmt.Errorf("%w: %q has type %T, want %v", ErrClaims, name, value, reflect.TypeFor[T]())
@@ -56,16 +60,16 @@ func Get[T any](claims ClaimsSet, name string) (T, error) {
 
 // Audiences returns a fresh slice containing the "aud" claim, preserving
 // order and duplicates. It accepts a single string or an array of strings.
-// A missing claim returns [ErrClaimNotFound], and null or malformed values
-// return [ErrClaims]. An empty array yields an empty slice.
+// Errors wrap [ErrClaimNotFound] for a missing claim or [ErrClaims] for
+// null or malformed values. An empty array yields an empty slice.
 //
 // Set [Verifier.Audience] to check membership during verification.
 //
 // https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1.3
 func (c ClaimsSet) Audiences() ([]string, error) {
-	value, present := c[Audience]
-	if !present {
-		return nil, fmt.Errorf("%w: %q", ErrClaimNotFound, Audience)
+	value, err := Get[any](c, Audience)
+	if err != nil {
+		return nil, err
 	}
 	switch aud := value.(type) {
 	case string:
