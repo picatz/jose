@@ -85,9 +85,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	subject, ok := verified.Claims[jwt.Subject].(string)
-	if !ok || subject == "" {
-		log.Fatal("missing or invalid subject")
+	subject, err := jwt.Get[string](verified.Claims, jwt.Subject)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if subject == "" {
+		log.Fatal("empty subject")
 	}
 	fmt.Println(subject)
 }
@@ -97,6 +100,12 @@ The demo generates a fresh key on each run. In a service, load the issuer's
 signing key once and reuse the verifier. Set its issuer, audience, algorithms
 and key source from trusted configuration. Check application requirements
 such as a nonempty subject after verification.
+
+For optional claims, use `errors.Is(err, jwt.ErrClaimNotFound)` to handle
+an absent value. A JSON null or a value of the wrong type matches
+`jwt.ErrClaims`. To read all audiences after verification, use
+`verified.Claims.Audiences()`. It handles both the string and array forms
+of `aud`. Keep `Verifier.Audience` set to check that the token is for you.
 
 For a remote issuer, set `Keys` to
 `&jwkhttp.Keys{URL: "https://issuer.example/jwks"}` from

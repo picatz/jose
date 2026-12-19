@@ -50,9 +50,12 @@ func Example_quickstart() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	subject, ok := verified.Claims[jwt.Subject].(string)
-	if !ok || subject == "" {
-		log.Fatal("missing or invalid subject")
+	subject, err := jwt.Get[string](verified.Claims, jwt.Subject)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if subject == "" {
+		log.Fatal("empty subject")
 	}
 	fmt.Println(subject)
 	// Output: alice
