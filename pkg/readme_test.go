@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/picatz/jose/pkg/header"
@@ -12,41 +13,47 @@ import (
 	"github.com/picatz/jose/pkg/jwt"
 )
 
-// Example_quickstart is the quickstart in the README.
 func Example_quickstart() {
-	// The issuer signs with a private key...
+	const (
+		issuer   = "https://issuer.example"
+		audience = "https://api.example"
+		keyID    = "key-1"
+	)
+
+	// The issuer keeps the private key.
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		panic(err)
+		log.Fatal(err)
 	}
-
 	token, err := jwt.New(
-		header.Parameters{header.Algorithm: jwa.EdDSA, header.KeyID: "key-1"},
+		header.Parameters{header.Algorithm: jwa.Ed25519, header.KeyID: keyID},
 		jwt.ClaimsSet{
-			jwt.Issuer:         "https://issuer.example",
-			jwt.Audience:       "https://api.example",
+			jwt.Issuer:         issuer,
+			jwt.Audience:       audience,
 			jwt.Subject:        "alice",
-			jwt.ExpirationTime: time.Now().Add(time.Hour),
+			jwt.ExpirationTime: time.Now().Add(5 * time.Minute),
 		},
 		private,
 	)
 	if err != nil {
-		panic(err)
+		log.Fatal(err)
 	}
 
-	// ...and the API verifies with the public key. Issuer, audience and
-	// expiry are required, and the algorithm comes from the verifier.
-	verifier := &jwt.Verifier{
-		Keys:       jwt.Keys{{ID: "key-1", Public: public}},
-		Algorithms: []jwa.Algorithm{jwa.EdDSA},
-		Issuer:     "https://issuer.example",
-		Audience:   "https://api.example",
+	// The API uses its own trusted key and verification policy.
+	verifier := jwt.Verifier{
+		Keys:       jwt.Keys{{ID: keyID, Algorithm: jwa.Ed25519, Public: public}},
+		Algorithms: []jwa.Algorithm{jwa.Ed25519},
+		Issuer:     issuer,
+		Audience:   audience,
 	}
-
 	verified, err := verifier.Verify(context.Background(), token.String())
 	if err != nil {
-		panic(err)
+		log.Fatal(err)
 	}
-	fmt.Println(verified.Claims[jwt.Subject])
+	subject, ok := verified.Claims[jwt.Subject].(string)
+	if !ok || subject == "" {
+		log.Fatal("missing or invalid subject")
+	}
+	fmt.Println(subject)
 	// Output: alice
 }

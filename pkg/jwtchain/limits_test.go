@@ -96,3 +96,18 @@ func TestRootConfirmationMustBeSingleMember(t *testing.T) {
 		t.Fatal("Derive() from a root with a two-member cnf succeeded")
 	}
 }
+
+func TestEd25519OptIn(t *testing.T) {
+	f := newFixture(t)
+	first := derive(t, parse(t, f.root), f.a, jwtchain.Restriction{Expiry: now.Add(2 * time.Minute), Holder: f.b.Public()})
+	limits := jwtchain.Limits{Algorithms: []jwa.Algorithm{jwa.ES256, jwa.Ed25519}}
+	chain := derive(t, first, f.b, jwtchain.Restriction{Expiry: now.Add(time.Minute), Holder: f.c.Public(), Scope: []string{"read"}}, jwtchain.WithAlgorithm(jwa.Ed25519), jwtchain.WithLimits(limits))
+	p := f.policy()
+	if _, err := p.Verify(t.Context(), chain.String()); err == nil {
+		t.Fatal("accepted Ed25519 by default")
+	}
+	p.Limits = limits
+	if _, err := p.Verify(t.Context(), chain.String()); err != nil {
+		t.Fatal(err)
+	}
+}

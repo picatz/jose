@@ -29,67 +29,85 @@ There are no dependencies beyond the Go standard library.
 
 ## Quickstart
 
-Mint a token with `jwt.New` and verify it with a `jwt.Verifier`. The
-packages live under `pkg/`:
+Save this program as `main.go` in a Go module after installing the package.
+Run `go run main.go` to sign a short-lived JWT, verify it, and print `alice`.
 
 ```go
+package main
+
 import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"fmt"
+	"log"
+	"time"
+
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
 	"github.com/picatz/jose/pkg/jwt"
 )
-```
 
-```go
-// The issuer signs with a private key...
-public, private, err := ed25519.GenerateKey(rand.Reader)
-if err != nil {
-	panic(err)
-}
+func main() {
+	const (
+		issuer   = "https://issuer.example"
+		audience = "https://api.example"
+		keyID    = "key-1"
+	)
 
-token, err := jwt.New(
-	header.Parameters{header.Algorithm: jwa.EdDSA, header.KeyID: "key-1"},
-	jwt.ClaimsSet{
-		jwt.Issuer:         "https://issuer.example",
-		jwt.Audience:       "https://api.example",
-		jwt.Subject:        "alice",
-		jwt.ExpirationTime: time.Now().Add(time.Hour),
-	},
-	private,
-)
-if err != nil {
-	panic(err)
-}
+	// The issuer keeps the private key.
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		log.Fatal(err)
+	}
+	token, err := jwt.New(
+		header.Parameters{header.Algorithm: jwa.Ed25519, header.KeyID: keyID},
+		jwt.ClaimsSet{
+			jwt.Issuer:         issuer,
+			jwt.Audience:       audience,
+			jwt.Subject:        "alice",
+			jwt.ExpirationTime: time.Now().Add(5 * time.Minute),
+		},
+		private,
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
 
-// ...and the API verifies with the public key. Issuer, audience and
-// expiry are required, and the algorithm comes from the verifier.
-verifier := &jwt.Verifier{
-	Keys:       jwt.Keys{{ID: "key-1", Public: public}},
-	Algorithms: []jwa.Algorithm{jwa.EdDSA},
-	Issuer:     "https://issuer.example",
-	Audience:   "https://api.example",
-}
-
-verified, err := verifier.Verify(context.Background(), token.String())
-if err != nil {
-	panic(err)
-}
-fmt.Println(verified.Claims[jwt.Subject]) // alice
-```
-
-Claims are a plain `map[string]any`, read by indexing. To verify tokens from
-a remote issuer, swap the key source for a cached JWK Set (the URL is yours,
-never taken from a token):
-
-```go
-verifier := &jwt.Verifier{
-	Keys:     &jwkhttp.Keys{URL: "https://issuer.example/jwks"},
-	Issuer:   "https://issuer.example",
-	Audience: "https://api.example",
+	// The API uses its own trusted key and verification policy.
+	verifier := jwt.Verifier{
+		Keys:       jwt.Keys{{ID: keyID, Algorithm: jwa.Ed25519, Public: public}},
+		Algorithms: []jwa.Algorithm{jwa.Ed25519},
+		Issuer:     issuer,
+		Audience:   audience,
+	}
+	verified, err := verifier.Verify(context.Background(), token.String())
+	if err != nil {
+		log.Fatal(err)
+	}
+	subject, ok := verified.Claims[jwt.Subject].(string)
+	if !ok || subject == "" {
+		log.Fatal("missing or invalid subject")
+	}
+	fmt.Println(subject)
 }
 ```
 
-A runnable HTTP server is in [`examples/http`](examples/http).
+The demo generates a fresh key on each run. In a service, load the issuer's
+signing key once and reuse the verifier. Set its issuer, audience, algorithms
+and key source from trusted configuration. Check application requirements
+such as a nonempty subject after verification.
+
+For a remote issuer, set `Keys` to
+`&jwkhttp.Keys{URL: "https://issuer.example/jwks"}` from
+[`pkg/jwk/jwkhttp`](pkg/jwk/jwkhttp/example_test.go). Keep the algorithm
+allowlist and use a configured URL. See the [HTTP example](examples/http)
+for request handling.
+
+For new Ed25519 deployments, select `jwa.Ed25519` explicitly on both sides.
+Existing `jwa.EdDSA` tokens, `jwa.ForKey` and the default verifier lists retain
+their previous behavior. The names are distinct on the wire. During migration,
+bind each key to its intended identifier with the JWK `alg` or `jwt.Key.Algorithm`.
 
 ## Post-quantum signatures
 
@@ -97,9 +115,8 @@ See the [runnable JWT example](pkg/jwt/example_mldsa_test.go) for Go 1.27
 or later with [crypto/mldsa](https://pkg.go.dev/crypto/mldsa).
 For an ML-DSA-44 JWT, generate the issuer key once with
 `private, err := mldsa.GenerateKey(mldsa.MLDSA44())` and check the error.
-In the quickstart, use `private.PublicKey()` as the verification key and
-`jwa.MLDSA44` in both the protected header and the verifier's algorithm
-list. The same pattern works with `jwa.MLDSA65` and `jwa.MLDSA87`.
+In the Quickstart, replace the key generation step, set `public := private.PublicKey()`,
+and replace every `jwa.Ed25519` with `jwa.MLDSA44`. The same pattern works with `jwa.MLDSA65` and `jwa.MLDSA87`.
 Upgrading Go leaves the default algorithm lists unchanged.
 
 Publish only the result of `jwk.PublicValue(private)`. Its `AKP` key
@@ -176,6 +193,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability and
 - [RFC 7638](https://datatracker.ietf.org/doc/html/rfc7638) JSON Web Key (JWK) Thumbprint
 - [RFC 7797](https://datatracker.ietf.org/doc/html/rfc7797) JWS Unencoded Payload Option
 - [RFC 7800](https://datatracker.ietf.org/doc/html/rfc7800) Proof-of-Possession Key Semantics for JWTs (`cnf`)
+- [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864.html) Fully specified Ed25519 signatures (Ed448 is unsupported)
 - [RFC 8037](https://datatracker.ietf.org/doc/html/rfc8037) (**OKP**) Ed25519 signatures and X25519 key agreement
 - [RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693) OAuth 2.0 Token Exchange (`act` and `may_act`)
 - [RFC 8725](https://datatracker.ietf.org/doc/html/rfc8725) JWT Best Current Practices

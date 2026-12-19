@@ -383,3 +383,27 @@ func TestMemoryReplayCacheEvictsOnlyExpired(t *testing.T) {
 		t.Fatal("unexpired entry d was evicted")
 	}
 }
+
+func TestEd25519OptIn(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := dpop.NewSigner(key, dpop.WithAlgorithm(jwa.Ed25519))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := dpop.Request{Method: http.MethodPost, URI: "https://example.org/token", Thumbprint: s.Thumbprint()}
+	proof, err := s.Proof(req.Method, req.URI, dpop.ProofOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v dpop.Verifier
+	if _, err := v.Verify(t.Context(), proof, req); err == nil {
+		t.Fatal("accepted Ed25519 by default")
+	}
+	v.Algorithms = []jwa.Algorithm{jwa.Ed25519}
+	if _, err := v.Verify(t.Context(), proof, req); err != nil {
+		t.Fatal(err)
+	}
+}

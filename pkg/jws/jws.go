@@ -330,7 +330,7 @@ func (t *Signature) signingInput() (string, error) {
 //     P-384 or P-521 respectively, returning ASN.1 DER signatures as
 //     [crypto.Signer] requires for ECDSA.
 //   - ML-DSA: a signer with a matching *mldsa.PublicKey (Go 1.27+).
-//   - EdDSA: a signer with an [ed25519.PublicKey].
+//   - Ed25519 and EdDSA: a signer with an [ed25519.PublicKey].
 //
 // HMAC algorithms take a []byte or string secret.
 func (t *Signature) Sign(key any) ([]byte, error) {
@@ -404,8 +404,8 @@ func (t *Signature) signInput(alg jwa.Algorithm, key any, signingInput string) (
 		if err == akp.ErrKey {
 			return nil, fail(ErrAlgorithm, "%s requires a matching ML-DSA signer", alg)
 		}
-	case jwa.EdDSA:
-		signature, err = t.eddsaSign(key, signingInput)
+	case jwa.Ed25519, jwa.EdDSA:
+		signature, err = t.eddsaSign(alg, key, signingInput)
 	case jwa.None:
 		// No signature for "none" algorithm
 		signature = nil
@@ -424,8 +424,8 @@ func (t *Signature) signInput(alg jwa.Algorithm, key any, signingInput string) (
 //
 // For a parsed JWS the signature covers the protected header exactly as
 // received and Payload as it is now: changing Payload after [Parse]
-// makes Verify fail, while changing Header does not change what is
-// verified, so read header parameters only after Verify succeeds.
+// makes Verify fail, while edits to Header are not authenticated.
+// Leave Header unchanged and read it only after Verify succeeds.
 //
 // An unsecured JWS ("alg" "none") never verifies: it carries no signature,
 // so accepting it would let anyone forge content
@@ -484,8 +484,8 @@ func (t *Signature) Verify(key any) error {
 		default:
 			return fail(ErrSignature, "%s signature verification failed", alg)
 		}
-	case jwa.EdDSA:
-		return t.eddsaVerify(key, signingInput)
+	case jwa.Ed25519, jwa.EdDSA:
+		return t.eddsaVerify(alg, key, signingInput)
 	default:
 		return fail(ErrAlgorithm, "unsupported algorithm: %s", alg)
 	}
@@ -776,12 +776,12 @@ func (t *Signature) ecdsaVerify(hash crypto.Hash, key any, signingInput string) 
 // EdDSA signing and verification
 //
 // https://www.rfc-editor.org/rfc/rfc8037.html#section-3.1
-func (t *Signature) eddsaSign(key any, signingInput string) ([]byte, error) {
+func (t *Signature) eddsaSign(alg jwa.Algorithm, key any, signingInput string) ([]byte, error) {
 	if privateKey, ok := key.(ed25519.PrivateKey); ok && len(privateKey) != ed25519.PrivateKeySize {
 		return nil, fail(ErrAlgorithm, "invalid Ed25519 private key size: expected %d bytes, got %d bytes", ed25519.PrivateKeySize, len(privateKey))
 	}
 
-	signer, publicKey, err := signerFor[ed25519.PublicKey](key, "EdDSA")
+	signer, publicKey, err := signerFor[ed25519.PublicKey](key, string(alg))
 	if err != nil {
 		return nil, err
 	}
@@ -792,27 +792,40 @@ func (t *Signature) eddsaSign(key any, signingInput string) ([]byte, error) {
 	// Ed25519 signs the message itself; crypto.Hash(0) selects pure Ed25519.
 	signature, err := signer.Sign(rand.Reader, []byte(signingInput), crypto.Hash(0))
 	if err != nil {
-		return nil, fmt.Errorf("EdDSA signing failed: %w", err)
+		return nil, fmt.Errorf("%s signing failed: %w", alg, err)
 	}
 	if len(signature) != ed25519.SignatureSize {
-		return nil, fmt.Errorf("EdDSA signer returned %d bytes, want %d", len(signature), ed25519.SignatureSize)
+		return nil, fmt.Errorf("%s signer returned %d bytes, want %d", alg, len(signature), ed25519.SignatureSize)
 	}
 	return signature, nil
 }
 
-func (t *Signature) eddsaVerify(key any, signingInput string) error {
+func (t *Signature) eddsaVerify(alg jwa.Algorithm, key any, signingInput string) error {
 	publicKey, ok := key.(ed25519.PublicKey)
 	if !ok {
-		return fail(ErrAlgorithm, "EdDSA verification requires ed25519.PublicKey, got %T", key)
+		return fail(ErrAlgorithm, "%s verification requires ed25519.PublicKey, got %T", alg, key)
 	}
 
-	// Validate Ed25519 public key size
+	// Both identifiers use the same primitive. A caller editing Header
+	// after parsing must not be able to relabel a valid signature.
+	if t.raw != "" || t.encodedHeader != "" {
+		segment, _, _ := strings.Cut(signingInput, ".")
+		data, err := base64url.Decode(segment)
+		var protected Header
+		if err != nil || json.Unmarshal(data, &protected) != nil {
+			return fail(ErrFormat, "invalid protected header")
+		}
+		if signed, err := protected.Algorithm(); err != nil || signed != alg {
+			return fail(ErrAlgorithm, "algorithm differs from protected header")
+		}
+	}
+
 	if len(publicKey) != ed25519.PublicKeySize {
 		return fail(ErrAlgorithm, "invalid Ed25519 public key size: expected %d bytes, got %d bytes", ed25519.PublicKeySize, len(publicKey))
 	}
 
 	if !ed25519.Verify(publicKey, []byte(signingInput), t.Signature) {
-		return fail(ErrSignature, "EdDSA signature verification failed")
+		return fail(ErrSignature, "%s signature verification failed", alg)
 	}
 	return nil
 }

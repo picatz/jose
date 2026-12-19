@@ -34,9 +34,9 @@ const (
 	MaxCandidateKeys = 8
 )
 
-// DefaultAlgorithms are the algorithms a zero [Verifier] accepts.
-// ML-DSA requires explicit opt-in. HMAC algorithms must be
-// listed in [Verifier.Algorithms] explicitly, and "none" is never accepted.
+// DefaultAlgorithms are the algorithms accepted when [Verifier.Algorithms]
+// is nil. List [jwa.Ed25519] and ML-DSA algorithms explicitly.
+// HMAC also requires explicit opt-in. "none" is never accepted.
 var DefaultAlgorithms = []jwa.Algorithm{
 	jwa.ES256, jwa.ES384, jwa.ES512,
 	jwa.EdDSA,
@@ -145,8 +145,19 @@ func KeysFromSet(set *jwk.Set) (Keys, error) {
 			return nil, fmt.Errorf("jwt: key set entry %d: %w", i, err)
 		}
 		kid, _ := v[jwk.KeyID].(string)
-		alg, _ := v[jwk.Algorithm].(string)
-		out = append(out, Key{ID: kid, Algorithm: jwa.Algorithm(alg), Public: public})
+		var alg jwa.Algorithm
+		if value, present := v[jwk.Algorithm]; present {
+			switch a := value.(type) {
+			case string:
+				alg = jwa.Algorithm(a)
+			case jwa.Algorithm:
+				alg = a
+			}
+			if alg == "" {
+				return nil, fmt.Errorf("jwt: %w: key set entry %d has invalid alg", jwk.ErrFormat, i)
+			}
+		}
+		out = append(out, Key{ID: kid, Algorithm: alg, Public: public})
 	}
 	if unknown > 0 && len(out) == 0 {
 		return nil, fmt.Errorf("jwt: %w: no key set entry has a supported \"kty\" and \"crv\"", jwk.ErrFormat)

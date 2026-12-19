@@ -18,9 +18,9 @@ import (
 )
 
 // DefaultAlgorithms are the link signature algorithms a zero [Policy]
-// accepts. ML-DSA requires explicit opt-in. Links
-// are never signed with "none" or a symmetric algorithm, because a link
-// must be checkable by anyone who holds its parent.
+// accepts. List [jwa.Ed25519] and ML-DSA explicitly in [Limits.Algorithms].
+// Anyone holding a parent must be able to check its links, so links
+// cannot use "none" or a symmetric algorithm.
 var DefaultAlgorithms = []jwa.Algorithm{
 	jwa.ES256, jwa.ES384, jwa.ES512,
 	jwa.EdDSA,
