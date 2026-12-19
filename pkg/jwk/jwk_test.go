@@ -366,7 +366,7 @@ func TestSetValidateIgnoresUnknownCurve(t *testing.T) {
 
 func TestSetValidateIgnoresUnknownKeyType(t *testing.T) {
 	good := Key{KeyType: "oct", K: "AAAA", KeyID: "a"}
-	future := Key{KeyType: "AKP", KeyID: "pq"}
+	future := Key{KeyType: "future-kty", KeyID: "pq"}
 	if err := (&Set{Keys: []Key{future, good}}).Validate(); err != nil {
 		t.Errorf("unknown kty next to a good key: %v", err)
 	}
