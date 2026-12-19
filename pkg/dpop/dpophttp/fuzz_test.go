@@ -41,7 +41,7 @@ func FuzzAccessTokenFromRequest(f *testing.F) {
 			t.Fatalf("AccessTokenFromRequest() = %q, want one non-empty word", token)
 		}
 		scheme, rest, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-		if !strings.EqualFold(scheme, dpop.AuthorizationScheme) || rest != token {
+		if !strings.EqualFold(scheme, dpop.AuthorizationScheme) || strings.TrimLeft(rest, " ") != token {
 			t.Fatalf("AccessTokenFromRequest(%q) = %q, want the part after the DPoP scheme", value, token)
 		}
 	})

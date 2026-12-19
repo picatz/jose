@@ -1,16 +1,10 @@
-// Package dpophttp connects DPoP (RFC 9449) to net/http: an
-// [http.RoundTripper] that attaches proofs to client requests, and helpers
-// that read a proof and a DPoP-bound access token from a server request.
-//
-// It is separate from [dpop] so that programs which only mint or verify
-// proofs do not link an HTTP stack.
 package dpophttp
 
 import (
 	"fmt"
 	"net/http"
-	"strings"
 
+	"github.com/picatz/jose/internal/httpauth"
 	"github.com/picatz/jose/pkg/dpop"
 )
 
@@ -36,8 +30,8 @@ func FromRequest(r *http.Request) (string, error) {
 	case 0:
 		return "", fmt.Errorf("%w: missing %s header", dpop.ErrInvalidProof, dpop.HeaderName)
 	case 1:
-		if values[0] == "" {
-			return "", fmt.Errorf("%w: empty %s header", dpop.ErrInvalidProof, dpop.HeaderName)
+		if !httpauth.Token68(values[0]) {
+			return "", fmt.Errorf("%w: invalid %s header", dpop.ErrInvalidProof, dpop.HeaderName)
 		}
 		return values[0], nil
 	default:
@@ -51,13 +45,9 @@ func FromRequest(r *http.Request) (string, error) {
 //
 // https://www.rfc-editor.org/rfc/rfc9449.html#section-7.1
 func AccessTokenFromRequest(r *http.Request) (string, error) {
-	values := r.Header.Values("Authorization")
-	if len(values) != 1 {
-		return "", fmt.Errorf("dpophttp: want exactly one Authorization header, got %d", len(values))
-	}
-	scheme, token, ok := strings.Cut(values[0], " ")
-	if !ok || !strings.EqualFold(scheme, dpop.AuthorizationScheme) || token == "" || strings.ContainsAny(token, " \t") {
-		return "", fmt.Errorf("dpophttp: Authorization header does not use the %s scheme", dpop.AuthorizationScheme)
+	token, ok := httpauth.Credential(r.Header.Values("Authorization"), dpop.AuthorizationScheme)
+	if !ok {
+		return "", fmt.Errorf("dpophttp: expected one DPoP authorization credential")
 	}
 	return token, nil
 }

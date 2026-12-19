@@ -1,15 +1,10 @@
-// Package jwthttp carries JWTs in HTTP Authorization headers as bearer
-// tokens (RFC 6750 §2.1). It is separate from package jwt so that programs
-// that only sign and verify tokens link no HTTP code.
-//
-// https://www.rfc-editor.org/rfc/rfc6750.html#section-2.1
 package jwthttp
 
 import (
 	"errors"
 	"net/http"
-	"strings"
 
+	"github.com/picatz/jose/internal/httpauth"
 	"github.com/picatz/jose/pkg/jwt"
 )
 
@@ -17,13 +12,13 @@ import (
 // Authorization header.
 var ErrNoBearerToken = errors.New("jwthttp: no bearer token in the Authorization header")
 
-// BearerToken returns the token from a request's "Authorization: Bearer"
+// BearerToken returns the token from a request's single "Authorization: Bearer"
 // header. The scheme name is matched without regard to case.
 //
 // The token is untrusted: parse and verify it before using it.
 func BearerToken(r *http.Request) (string, error) {
-	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" || strings.ContainsAny(token, " \t") {
+	token, ok := httpauth.Credential(r.Header.Values("Authorization"), "Bearer")
+	if !ok {
 		return "", ErrNoBearerToken
 	}
 	return token, nil
