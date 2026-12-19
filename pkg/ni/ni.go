@@ -1,31 +1,3 @@
-// Package ni implements Named Information URIs (RFC 6920): a digest of some
-// bytes written as a URI such as "ni:///sha-256;f4OxZX_x_FO5LcGBSKHWXfwtSx-j1ncoSt3SABJtkGk".
-//
-// A ni URI names content by what it is rather than where it lives, which
-// makes it a safe way for one token to refer to another: change a single
-// byte of the referenced token and the URI no longer matches. Pair [Sum]
-// with [URI.Matches], or [Parse] a URI received from someone else.
-//
-// Only full-length digests are supported; the truncated algorithms in the
-// registry ("sha-256-32" and so on) are refused because they are too short
-// to bind content.
-//
-// # Usage
-//
-//	uri, err := ni.Sum(crypto.SHA256, []byte("Hello World!"))
-//	// uri.String() == "ni:///sha-256;f4OxZX_x_FO5LcGBSKHWXfwtSx-j1ncoSt3SABJtkGk"
-//
-//	received, err := ni.Parse(s)
-//	if err != nil || !received.Matches(content) { /* reject */ }
-//
-// The text form is the "ni" scheme of RFC 6920 §3 (the URI form, without
-// the "nih" human-readable or well-known URL forms). Digests are compared in
-// constant time.
-//
-//   - RFC 6920, Naming Things with Hashes: https://www.rfc-editor.org/rfc/rfc6920.html
-//   - Hash algorithm registry: https://www.rfc-editor.org/rfc/rfc6920.html#section-9.4
-//   - Use in a chain of JWTs: package jwtchain, with RFC 7515 §4.1.11 ("crit")
-//     and RFC 9278 for key names.
 package ni
 
 import (

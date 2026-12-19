@@ -79,20 +79,8 @@
 // # Usage
 //
 // The issuer mints a root bound to the holder, using [jwt.ConfirmationFor]
-// for the "cnf" claim. The holder narrows it, and a verifier checks it:
-//
-//	parent, err := jwtchain.Parse(rootToken)
-//	chain, err := jwtchain.Derive(parent, holderKey, jwtchain.Restriction{
-//		Expiry: time.Now().Add(5 * time.Minute),
-//		Scope:  []string{"read"},
-//		Holder: nextHolderKey.Public(),
-//	})
-//
-//	policy := &jwtchain.Policy{
-//		Root:     jwtchain.RootKey(issuerPublicKey),
-//		Audience: "https://api.example",
-//	}
-//	grant, err := policy.Verify(ctx, chain.String())
+// for the "cnf" claim. Call [Parse] to read the root, [Derive] to narrow
+// the grant with a [Restriction], and [Policy.Verify] to check the chain.
 //
 // # Security
 //

@@ -1,13 +1,10 @@
-# picatz/jose: reviewed (rung 1)
+# picatz/jose review evidence
 
 Recorded 2026-10-20 at commit `09b3aca`, Go 1.26.9 on linux/amd64.
 
-This file is the evidence that the whole module, every package under `pkg/`,
-meets the reviewed rung of the
-[Keyblade stability ladder](https://github.com/picatz/go-keyblade/blob/main/docs/stability.md#gates).
-That rung's gates are a second-reader review, a fuzz target for each parser, a
-row in the threat model and a fresh-clone run by someone other than the
-author. The module stays untagged; tags are the owner's call.
+The review covered every package under `pkg/`. The criteria included
+a second-reader review, a fuzz target for each parser, a threat model
+and a fresh-clone run by someone other than the author.
 
 ## Second-reader review
 
@@ -82,7 +79,7 @@ an external audit. The full report is
 
 Every exported `Parse*`, `Decode*`, `Unmarshal*` and `Open*` function is
 reached by a fuzz target, and so is every verifier and every HTTP header
-reader. The targets added for this rung are in `70a536e`.
+reader. The targets added for this review are in `70a536e`.
 
 | Package | Parser or verifier | Target |
 | --- | --- | --- |
@@ -117,14 +114,13 @@ targets ran for 10 s each in the fresh-clone run below, with no failure.
 
 ## Threat model
 
-The module's row is under B3 in Keyblade's
-[system threat model](https://github.com/picatz/go-keyblade/blob/main/docs/threat-model.md#b3-network-between-client-and-server):
-token forgery, algorithm and key confusion, malleable encodings, and
+The review considered risks at the network boundary between client and server,
+including token forgery, algorithm and key confusion, malleable encodings, and
 verification-cost amplification.
 
 ## Fresh-clone run
 
-- **Author:** the Keyblade "JOSE and DPoP" thread (Claude session 01UWbnnn6AFLNTpqCyppjazt)
+- **Author:** the "JOSE and DPoP" thread (Claude session 01UWbnnn6AFLNTpqCyppjazt)
 - **Runner:** a fresh Claude session that did not write the code
 - **Transcript:** [fresh-clone-2026-10-20.md](fresh-clone-2026-10-20.md)
 
@@ -132,7 +128,7 @@ The runner cloned `claude/jose-reviewed` at `f643b9f` and followed the README
 quickstart literally, which printed `alice` as documented. It ran
 `go mod verify`, `go vet`, `go test -race` and the examples, all of which
 passed, and fuzzed all 24 targets. It also ran the tests under
-`GODEBUG=fips140=only`. Its findings were fixed before this rung was recorded:
+`GODEBUG=fips140=only`. Its findings were fixed before this review was recorded:
 
 - **A typed nil key panicked.** In FIPS 140-only mode, RSA-1024 and X25519
   key generation fail, and `jwa.ForKey` panicked on the typed nil key left
@@ -157,6 +153,6 @@ them fail in that mode, which is expected and recorded in the transcript.
 | every `Fuzz` target alone, `-fuzztime=10s` | 24 targets, 166k to 904k execs each, no failure |
 | `GODEBUG=fips140=only go test ./...` | fails as expected (not supported; see above). After `09b3aca` the only panic left is an `Example` that calls `panic(err)` by design |
 
-Not yet: the next rung, conformance-tested, needs a `josetest` harness that
+Independent conformance testing still requires a `josetest` harness that
 another implementation can run against official vectors. The jws and jwe
 cookbook and RFC vectors already checked in are its start.

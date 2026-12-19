@@ -11,20 +11,8 @@
 // types of the registered claims, and never produces an unsecured token
 // (alg "none", [RFC 7519 §6]).
 //
-//	token, err := jwt.New(
-//		header.Parameters{header.Algorithm: jwa.EdDSA, header.KeyID: "k1"},
-//		jwt.ClaimsSet{
-//			jwt.Issuer:         "https://issuer.example",
-//			jwt.Audience:       "https://api.example",
-//			jwt.Subject:        "alice",
-//			jwt.ExpirationTime: time.Now().Add(time.Hour),
-//		},
-//		privateKey,
-//	)
-//	compact := token.String()
-//
 // Claim names are untyped string constants and a [ClaimsSet] is a plain
-// map, so claims are read by indexing: claims[jwt.Subject].(string).
+// map. Use a checked type assertion when reading a claim such as [Subject].
 //
 // # Decoding
 //
@@ -49,12 +37,7 @@
 // [ErrKeysUnavailable], which is not a refusal and does not wrap
 // [ErrInvalidToken], so a server can retry rather than answer 401.
 //
-//	v := &jwt.Verifier{
-//		Keys:     jwt.Keys{{ID: "k1", Public: publicKey}},
-//		Issuer:   "https://issuer.example",
-//		Audience: "https://api.example",
-//	}
-//	token, err := v.Verify(ctx, compact)
+// Listing several algorithms in [Verifier.Algorithms] permits any one of them.
 //
 // # Keys
 //

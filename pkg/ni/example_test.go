@@ -10,7 +10,10 @@ import (
 // Sum names some bytes by their digest. This is the example from
 // RFC 6920 section 8.1.
 func ExampleSum() {
-	u, _ := ni.Sum(crypto.SHA256, []byte("Hello World!"))
+	u, err := ni.Sum(crypto.SHA256, []byte("Hello World!"))
+	if err != nil {
+		panic(err)
+	}
 	fmt.Println(u)
 	// Output: ni:///sha-256;f4OxZX_x_FO5LcGBSKHWXfwtSx-j1ncoSt3SABJtkGk
 }
