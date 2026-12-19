@@ -158,6 +158,9 @@ Member names are untyped constants.
 
 ### `jwe`
 
+- `EncryptJSON` now authenticates and emits an empty `aad` member for a
+  non-nil empty slice. Pass nil to omit it as before.
+
 - New `Decrypter{Key, Algorithms, Encryptions, Critical}` with `Decrypt`,
   `DecryptMessage` and `DecryptJSON`: the key travels with its policy, as with
   `jwt.Verifier`. A `[]byte` key with nil `Algorithms` is `ErrNotAllowed`, so

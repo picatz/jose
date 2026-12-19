@@ -1,7 +1,6 @@
 package jwe
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -50,15 +49,12 @@ type JSON struct {
 	Ciphertext []byte
 	// Tag is the authentication tag.
 	Tag []byte
-	// AAD is the optional additional authenticated data, which can only be
-	// carried in the JSON Serialization.
+	// AAD is the external additional authenticated data. A nil slice means
+	// the member is absent. A non-nil empty slice means "aad": "".
 	AAD []byte
 
-	// The base64url encodings as received, so authentication covers the
-	// exact bytes another implementation produced, not a re-serialization.
+	// Preserve the protected header's original JSON encoding.
 	protected string
-	aad       string
-	hasAAD    bool
 }
 
 // Recipient is one recipient of a [JSON] JWE.
@@ -186,7 +182,6 @@ func ParseJSON(data []byte) (*JSON, error) {
 		if j.AAD, err = decodeJSONSegment(*wire.AAD, "aad"); err != nil {
 			return nil, err
 		}
-		j.aad, j.hasAAD = *wire.AAD, true
 	}
 	if wire.IV == nil || wire.Ciphertext == nil || wire.Tag == nil {
 		return nil, fmt.Errorf("%w: JSON serialization needs iv, ciphertext and tag", ErrMalformed)
@@ -383,8 +378,8 @@ func (d Decrypter) DecryptJSON(j *JSON) (plaintext []byte, recipient int, err er
 // protected header and, when present, "." and the encoded AAD.
 func (j *JSON) authenticatedData() string {
 	protected := j.encodedProtected()
-	if aad, ok := j.encodedAAD(); ok {
-		return protected + "." + aad
+	if j.AAD != nil {
+		return protected + "." + encodeSegment(j.AAD)
 	}
 	return protected
 }
@@ -414,27 +409,18 @@ func (j *JSON) encodedProtected() string {
 	return encodeSegment(protectedJSON)
 }
 
-func (j *JSON) encodedAAD() (string, bool) {
-	if j.hasAAD {
-		if decoded, err := decodeJSONSegment(j.aad, "aad"); err == nil && bytes.Equal(decoded, j.AAD) {
-			return j.aad, true
-		}
-	}
-	if len(j.AAD) > 0 {
-		return encodeSegment(j.AAD), true
-	}
-	return "", false
-}
-
 // EncryptJSON encrypts plaintext once and wraps the content key for every
 // recipient, returning the JWE in JSON Serialization form.
 //
 // protected must carry "enc" or unprotected must (not both); the combined
 // header of each recipient (protected, unprotected and RecipientKey.Header)
 // must carry "alg" and have disjoint names. Put every parameter a recipient
-// relies on in protected, since only it is integrity protected. aad is
-// optional additional authenticated data that is authenticated but not
-// encrypted. "dir" and "ECDH-ES" fix the content key and so are accepted
+// relies on in protected, since only it is integrity protected.
+//
+// A nil aad omits external additional authenticated data. A non-nil empty
+// slice authenticates an empty field. The aad is sent in the clear.
+//
+// "dir" and "ECDH-ES" fix the content key and so are accepted
 // only with a single recipient. Each ECDH-ES recipient gets its own
 // ephemeral key, returned in that recipient's Header as "epk". The inputs
 // are not modified. See the package documentation for the key types each
@@ -495,9 +481,6 @@ func EncryptJSON(protected, unprotected header.Parameters, plaintext, aad []byte
 		}
 		j.protected = encodeSegment(protectedJSON)
 	}
-	if len(j.AAD) > 0 {
-		j.aad, j.hasAAD = encodeSegment(j.AAD), true
-	}
 	if j.IV, err = randomBytes(content.ivSize); err != nil {
 		return nil, err
 	}
@@ -515,8 +498,8 @@ func (j *JSON) wire() jsonWire {
 	if len(j.Unprotected) > 0 {
 		wire.Unprotected = j.Unprotected
 	}
-	if aad, ok := j.encodedAAD(); ok {
-		wire.AAD = &aad
+	if j.AAD != nil {
+		wire.AAD = new(encodeSegment(j.AAD))
 	}
 	iv, ciphertext, tag := encodeSegment(j.IV), encodeSegment(j.Ciphertext), encodeSegment(j.Tag)
 	wire.IV, wire.Ciphertext, wire.Tag = &iv, &ciphertext, &tag

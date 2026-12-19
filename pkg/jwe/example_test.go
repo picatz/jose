@@ -90,7 +90,7 @@ func ExampleEncryptJSON() {
 		header.Parameters{header.EncryptionAlgorithm: jwa.A128GCM},
 		nil,
 		[]byte("for both of you"),
-		nil, // no additional authenticated data
+		nil, // omit "aad" (use []byte{} to authenticate an empty field)
 		jwe.RecipientKey{Header: header.Parameters{header.Algorithm: jwa.A128KW, header.KeyID: "alice"}, Key: shared},
 		jwe.RecipientKey{Header: header.Parameters{header.Algorithm: jwa.ECDHESA128KW, header.KeyID: "bob"}, Key: bob.PublicKey()},
 	)
