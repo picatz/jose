@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -242,9 +243,7 @@ func TestParseJSONRefusals(t *testing.T) {
 	}
 	with := func(edit func(map[string]any)) []byte {
 		copy := map[string]any{}
-		for name, value := range good {
-			copy[name] = value
-		}
+		maps.Copy(copy, good)
 		edit(copy)
 		out, err := json.Marshal(copy)
 		if err != nil {

@@ -1,6 +1,7 @@
 package jwt_test
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/picatz/jose/pkg/header"
@@ -21,9 +22,7 @@ func TestCriticalHeaderValidation(t *testing.T) {
 	signed := func(t *testing.T, extra jws.Header) string {
 		t.Helper()
 		h := jws.Header{header.Type: jwt.Type, header.Algorithm: jwa.ES256}
-		for name, value := range extra {
-			h[name] = value
-		}
+		maps.Copy(h, extra)
 		return sign(t, h, claims, keys.private)
 	}
 	// forged is the same shape with a signature nobody checked: if the
@@ -31,9 +30,7 @@ func TestCriticalHeaderValidation(t *testing.T) {
 	forged := func(t *testing.T, extra map[string]any) string {
 		t.Helper()
 		h := map[string]any{"typ": "JWT", "alg": "ES256"}
-		for name, value := range extra {
-			h[name] = value
-		}
+		maps.Copy(h, extra)
 		return rawToken(t, h, claims, []byte("signature"))
 	}
 	verifier := func(critical ...string) *jwt.Verifier {

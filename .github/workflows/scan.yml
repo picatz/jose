@@ -8,36 +8,52 @@ on:
     branches:
       - main
   schedule:
-    - cron: "0 9 * * *"
+    - cron: "43 9 * * *"
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GOTOOLCHAIN: local
+  GOWORK: "off"
 
 jobs:
   codeql:
     name: "CodeQL"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@51f77329afa6477de8c49fc9c7046c15b9a4e79d # v3.29.5
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: github/codeql-action/init@v4.39.7
         with:
           languages: go
-      - uses: github/codeql-action/autobuild@51f77329afa6477de8c49fc9c7046c15b9a4e79d # v3.29.5
-      - uses: github/codeql-action/analyze@51f77329afa6477de8c49fc9c7046c15b9a4e79d # v3.29.5
+          build-mode: manual
+      - run: go build ./...
+      - uses: github/codeql-action/analyze@v4.39.7
 
   govulncheck:
     name: "govulncheck"
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+      - uses: actions/setup-go@v7.1.0
         with:
           # go.mod sets the oldest Go a consumer may build with; scan the
           # current release, since a consumer's toolchain supplies the
@@ -46,4 +62,8 @@ jobs:
           cache: false
       # The module has no dependencies, so this checks the Go standard
       # library this module calls into for known vulnerabilities.
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+      - uses: geomys/sandboxed-step@v1.2.2
+        with:
+          # The action lockfile covers action code, not its Linux amd64 image.
+          rootfs-image: ghcr.io/catthehacker/ubuntu:runner-24.04@sha256:49681307d3486a53dd99fa67486e87c803070f5ce1fa39c1ad5e0b72377d6b37
+          run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -427,12 +428,8 @@ func TestKeysFromSetIgnoresUnknownCurve(t *testing.T) {
 
 func clone(v jwk.Key, extra map[string]any) jwk.Key {
 	out := jwk.Key{}
-	for k, value := range v {
-		out[k] = value
-	}
-	for k, value := range extra {
-		out[k] = value
-	}
+	maps.Copy(out, v)
+	maps.Copy(out, extra)
 	return out
 }
 

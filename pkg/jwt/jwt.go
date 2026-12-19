@@ -398,8 +398,8 @@ func parseString(input string) (*Token, error) {
 			switch v := audience.(type) {
 			case string:
 				// Allow empty strings in parsing, validate during verification if needed
-			case []interface{}:
-				// Convert []interface{} to []string if all elements are strings
+			case []any:
+				// Convert []any to []string if all elements are strings
 				stringArray := make([]string, len(v))
 				for i, elem := range v {
 					if str, ok := elem.(string); ok {

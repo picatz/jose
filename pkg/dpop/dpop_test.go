@@ -10,6 +10,7 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -160,9 +161,7 @@ func TestVerifyRejects(t *testing.T) {
 	key := newP256(t)
 	public, _ := jwk.PublicValue(key)
 	private := jwk.Key{}
-	for k, v := range public {
-		private[k] = v
-	}
+	maps.Copy(private, public)
 	d := make([]byte, 32)
 	key.D.FillBytes(d)
 	private[jwk.D] = base64url.Encode(d)
