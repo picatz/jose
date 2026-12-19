@@ -241,7 +241,7 @@ func parseToken(raw string) (*token, error) {
 // ECDSA signature still has two valid values; name tokens by "jti", not
 // by their bytes.)
 func canonical(raw string) bool {
-	for _, segment := range strings.Split(raw, ".") {
+	for segment := range strings.SplitSeq(raw, ".") {
 		if segment == "" {
 			continue
 		}
