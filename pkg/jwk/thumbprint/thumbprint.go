@@ -1,8 +1,3 @@
-// Package thumbprint computes JSON Web Key (JWK) Thumbprints as defined in
-// RFC 7638, including OKP keys from RFC 8037.
-//
-// A thumbprint is a stable identifier for a public key. It is commonly used
-// as a "kid" value and as the DPoP "jkt" confirmation (RFC 9449 §6.1).
 package thumbprint
 
 import (
@@ -25,6 +20,7 @@ var ErrInvalidKey = errors.New("thumbprint: invalid key")
 // https://www.rfc-editor.org/rfc/rfc7638.html#section-3.2
 // https://www.rfc-editor.org/rfc/rfc8037.html#section-2
 var requiredMembers = map[string][]string{
+	jwk.KeyTypeAKP: {jwk.Algorithm, jwk.KeyType, jwk.Pub}, // RFC 9964 §6
 	jwk.KeyTypeEC:  {jwk.Curve, jwk.KeyType, jwk.X, jwk.Y},
 	jwk.KeyTypeRSA: {jwk.E, jwk.KeyType, jwk.N},
 	jwk.KeyTypeOKP: {jwk.Curve, jwk.KeyType, jwk.X},

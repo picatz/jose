@@ -97,6 +97,33 @@ Existing `jwa.EdDSA` tokens, `jwa.ForKey` and the default verifier lists retain
 their previous behavior. The names are distinct on the wire. During migration,
 bind each key to its intended identifier with the JWK `alg` or `jwt.Key.Algorithm`.
 
+## Post-quantum signatures
+
+See the [runnable JWT example](pkg/jwt/example_mldsa_test.go) for Go 1.27
+or later with [crypto/mldsa](https://pkg.go.dev/crypto/mldsa).
+For an ML-DSA-44 JWT, generate the issuer key once with
+`private, err := mldsa.GenerateKey(mldsa.MLDSA44())` and check the error.
+In the quickstart, use `private.PublicKey()` as the verification key and
+`jwa.MLDSA44` in both the protected header and the verifier's algorithm
+list. The same pattern works with `jwa.MLDSA65` and `jwa.MLDSA87`.
+Upgrading Go leaves the default algorithm lists unchanged.
+
+Publish only the result of `jwk.PublicValue(private)`. Its `AKP` key
+contains `alg` and `pub`. A private JWK also contains `priv`, the 32-byte
+seed, which must stay secret. Go versions before 1.27 and builds pinned
+to the v1.0.0 Go FIPS module skip ML-DSA public keys in mixed sets and
+cannot sign or verify with them.
+
+Check transport limits before deploying. The ML-DSA-87 signature alone
+takes 6,170 base64url characters, before the header and claims. DPoP embeds
+the public key as well. ML-DSA-87 proofs exceed the default 8 KiB
+`dpop.Verifier.MaxSize`, and ML-DSA-65 proofs can exceed it depending on
+the URI and claims. Set a bounded limit appropriate for your deployment.
+
+An algorithm allowlist accepts any listed algorithm. Likewise,
+`jws.JSON.Verify` returns on the first valid signature. Neither requires
+both a classical and a post-quantum signature.
+
 ## Packages
 
 | Package | What it does |
@@ -163,6 +190,7 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability and
 - [RFC 8725](https://datatracker.ietf.org/doc/html/rfc8725) JWT Best Current Practices
 - [RFC 9278](https://datatracker.ietf.org/doc/html/rfc9278) JWK Thumbprint URI
 - [RFC 9449](https://datatracker.ietf.org/doc/html/rfc9449) (**DPoP**) OAuth 2.0 Demonstrating Proof of Possession
+- [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html) ML-DSA signatures and Algorithm Key Pairs (AKP)
 
 ## History
 

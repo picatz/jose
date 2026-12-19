@@ -18,7 +18,8 @@ import (
 )
 
 // DefaultAlgorithms are the link signature algorithms a zero [Policy]
-// accepts. List [jwa.Ed25519] in [Limits.Algorithms] for RFC 9864. Links
+// accepts. List [jwa.Ed25519] and ML-DSA explicitly in [Limits.Algorithms].
+// Links
 // are never signed with "none" or a symmetric algorithm, because a link
 // must be checkable by anyone who holds its parent.
 var DefaultAlgorithms = []jwa.Algorithm{

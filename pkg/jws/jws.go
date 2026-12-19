@@ -17,6 +17,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/picatz/jose/internal/akp"
 	"github.com/picatz/jose/internal/base64url"
 	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
@@ -328,6 +329,7 @@ func (t *Signature) signingInput() (string, error) {
 //   - ES256, ES384, ES512: a signer with an *[ecdsa.PublicKey] on P-256,
 //     P-384 or P-521 respectively, returning ASN.1 DER signatures as
 //     [crypto.Signer] requires for ECDSA.
+//   - ML-DSA: a signer with a matching *mldsa.PublicKey (Go 1.27+).
 //   - Ed25519 and EdDSA: a signer with an [ed25519.PublicKey].
 //
 // HMAC algorithms take a []byte or string secret.
@@ -397,6 +399,11 @@ func (t *Signature) signInput(alg jwa.Algorithm, key any, signingInput string) (
 		signature, err = t.ecdsaSign(crypto.SHA384, key, signingInput)
 	case jwa.ES512:
 		signature, err = t.ecdsaSign(crypto.SHA512, key, signingInput)
+	case jwa.MLDSA44, jwa.MLDSA65, jwa.MLDSA87:
+		signature, err = akp.Sign(string(alg), key, []byte(signingInput))
+		if err == akp.ErrKey {
+			return nil, fail(ErrAlgorithm, "%s requires a matching ML-DSA signer", alg)
+		}
 	case jwa.Ed25519, jwa.EdDSA:
 		signature, err = t.eddsaSign(alg, key, signingInput)
 	case jwa.None:
@@ -468,6 +475,15 @@ func (t *Signature) Verify(key any) error {
 		return t.ecdsaVerify(crypto.SHA384, key, signingInput)
 	case jwa.ES512:
 		return t.ecdsaVerify(crypto.SHA512, key, signingInput)
+	case jwa.MLDSA44, jwa.MLDSA65, jwa.MLDSA87:
+		switch akp.Verify(string(alg), key, []byte(signingInput), t.Signature) {
+		case nil:
+			return nil
+		case akp.ErrKey:
+			return fail(ErrAlgorithm, "%s requires a matching ML-DSA public key", alg)
+		default:
+			return fail(ErrSignature, "%s signature verification failed", alg)
+		}
 	case jwa.Ed25519, jwa.EdDSA:
 		return t.eddsaVerify(alg, key, signingInput)
 	default:

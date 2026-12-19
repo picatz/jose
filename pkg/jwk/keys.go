@@ -7,10 +7,12 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rsa"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"math/big"
 
+	"github.com/picatz/jose/internal/akp"
 	"github.com/picatz/jose/internal/base64url"
 )
 
@@ -23,6 +25,7 @@ const (
 	KeyTypeRSA   = "RSA"
 	KeyTypeOct   = "oct"
 	KeyTypeOKP   = "OKP"
+	KeyTypeAKP   = "AKP" // RFC 9964 §3
 	CurveP256    = "P-256"
 	CurveP384    = "P-384"
 	CurveP521    = "P-521"
@@ -203,6 +206,7 @@ func rsaPublic(v Key) (*rsa.PublicKey, error) {
 //
 //   - kty "EC" with crv "P-256", "P-384" or "P-521": *[ecdsa.PublicKey]
 //   - kty "RSA": *[rsa.PublicKey]
+//   - kty "AKP" with an ML-DSA algorithm: *mldsa.PublicKey (Go 1.27+)
 //   - kty "OKP" with crv "Ed25519": [ed25519.PublicKey]
 //   - kty "OKP" with crv "X25519": *[ecdh.PublicKey]
 //
@@ -226,6 +230,8 @@ func PublicKey(v Key) (crypto.PublicKey, error) {
 		return ecdsaFromPoint(curve, point), nil
 	case KeyTypeRSA:
 		return rsaPublic(v)
+	case KeyTypeAKP:
+		return parseAKP(v, nil)
 	case KeyTypeOKP:
 		crv, err := stringMember(v, Curve)
 		if err != nil {
@@ -257,8 +263,41 @@ func PublicKey(v Key) (crypto.PublicKey, error) {
 	}
 }
 
+// Check fixed encoded lengths before allocating a decoded buffer.
+func akpMember(v Key, name string, size int) ([]byte, error) {
+	raw, err := stringMember(v, name)
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) != base64.RawURLEncoding.EncodedLen(size) {
+		return nil, invalid("invalid length for %q", name)
+	}
+	return member(v, name)
+}
+
+func parseAKP(v Key, seed []byte) (any, error) {
+	alg, err := stringMember(v, Algorithm)
+	if err != nil {
+		return nil, err
+	}
+	size := akp.PublicKeySize(alg)
+	if size == 0 {
+		return nil, invalid("unsupported AKP algorithm")
+	}
+	pub, err := akpMember(v, Pub, size)
+	if err != nil {
+		return nil, err
+	}
+	key, err := akp.Parse(alg, pub, seed)
+	if err != nil {
+		return nil, invalid("AKP: %v", err)
+	}
+	return key, nil
+}
+
 // PrivateKey returns the private key a JWK describes:
 //
+//   - kty "AKP" with an ML-DSA algorithm: *mldsa.PrivateKey (Go 1.27+)
 //   - kty "EC": *[ecdsa.PrivateKey]
 //   - kty "RSA": *[rsa.PrivateKey], with two primes only
 //   - kty "OKP" with crv "Ed25519": [ed25519.PrivateKey]
@@ -275,6 +314,13 @@ func PrivateKey(v Key) (crypto.PrivateKey, error) {
 	kty, err := stringMember(v, KeyType)
 	if err != nil {
 		return nil, err
+	}
+	if kty == KeyTypeAKP {
+		seed, err := akpMember(v, Priv, 32) // RFC 9964 §4
+		if err != nil {
+			return nil, err
+		}
+		return parseAKP(v, seed)
 	}
 	d, err := member(v, D)
 	if err != nil {
@@ -366,15 +412,17 @@ func encode(b []byte) string {
 	return s
 }
 
-// PublicValue returns the minimal public JWK for key: only the members
-// RFC 7518 and RFC 8037 require for its type, with EC coordinates at their
-// full fixed width. It sets no "use", "alg" or "kid", so callers choose
-// them deliberately.
+// PublicValue returns the required public JWK members for key, with EC
+// coordinates at full width. Only AKP includes "alg" (RFC 9964 §3).
+// Callers choose "use" and "kid".
 //
-// key may be *[ecdsa.PublicKey], *[rsa.PublicKey], [ed25519.PublicKey] or
-// *[ecdh.PublicKey] (X25519, P-256, P-384 or P-521), or a private key or
-// [crypto.Signer] whose Public method returns one of those.
+// key may be *[ecdsa.PublicKey], *[rsa.PublicKey], [ed25519.PublicKey],
+// *mldsa.PublicKey (Go 1.27+), *[ecdh.PublicKey] (X25519, P-256, P-384
+// or P-521), or a private key or [crypto.Signer] with such a public key.
 func PublicValue(key any) (Key, error) {
+	if akp.InvalidPrivate(key) {
+		return nil, invalid("invalid ML-DSA key")
+	}
 	if signer, ok := key.(crypto.Signer); ok {
 		key = signer.Public()
 	}
@@ -419,6 +467,9 @@ func PublicValue(key any) (Key, error) {
 		}
 		return nil, invalid("unsupported ECDH curve")
 	default:
+		if alg, pub := akp.Encode(key); alg != "" {
+			return Key{KeyType: KeyTypeAKP, Algorithm: alg, Pub: encode(pub)}, nil
+		}
 		return nil, invalid("unsupported public key type %T", key)
 	}
 }
@@ -435,13 +486,13 @@ func ecValue(crv string, point []byte) Key {
 }
 
 // IsPrivate reports whether v carries private or symmetric key material:
-// "d" for EC, OKP and RSA keys (plus the RSA CRT members), or "k" for "oct".
+// "priv" for AKP, "d" for EC, OKP and RSA keys (plus the RSA CRT members), or "k" for "oct".
 // A JWK published as a verification key, or embedded in a JWS "jwk" header,
 // must not carry any of these.
 //
 // https://www.rfc-editor.org/rfc/rfc7517.html#section-9.2
 func IsPrivate(v Key) bool {
-	for _, name := range []string{D, P, Q, DP, DQ, QI, OtherPrimes, K} {
+	for _, name := range []string{Priv, D, P, Q, DP, DQ, QI, OtherPrimes, K} {
 		if _, ok := v[name]; ok {
 			return true
 		}

@@ -30,7 +30,7 @@ const (
 )
 
 // DefaultAlgorithms are the algorithms accepted when [Verifier.Algorithms]
-// is nil. List [jwa.Ed25519] explicitly for RFC 9864.
+// is nil. List [jwa.Ed25519] and ML-DSA algorithms explicitly.
 // RFC 9449 §4.3 forbids "none" and symmetric algorithms.
 var DefaultAlgorithms = []jwa.Algorithm{
 	jwa.ES256, jwa.ES384, jwa.ES512,
