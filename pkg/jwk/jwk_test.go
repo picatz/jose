@@ -386,3 +386,16 @@ func TestSetValidateIgnoresUnknownKeyType(t *testing.T) {
 		}
 	}
 }
+
+func TestParseSetMemberNames(t *testing.T) {
+	if _, err := ParseSet([]byte(`{"Keys":[]}`)); !errors.Is(err, ErrFormat) {
+		t.Errorf("missing keys: %v", err)
+	}
+	set, err := ParseSet([]byte(`{"keys":[{"kid":"one"}],"KEYS":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := set.Get("one"); !ok {
+		t.Error("extension replaced keys")
+	}
+}

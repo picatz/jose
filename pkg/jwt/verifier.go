@@ -111,7 +111,8 @@ func (k Keys) Keys(_ context.Context, kid string) ([]Key, error) {
 
 // KeysFromSet returns the signature verification keys in set: those whose
 // "use" is "sig" or absent and whose "key_ops", if present, include
-// "verify". Each key's "kid" and "alg" carry over. A set that holds a
+// "verify". Both []string and JSON-decoded []any are accepted. Each
+// key's "kid" and "alg" carry over. A set that holds a
 // private or symmetric key is refused, since a published set never should.
 // Following RFC 7517 §5, KeysFromSet skips unsupported key types, curves
 // and AKP algorithms. Other keys must be well formed. If all key types,
@@ -136,8 +137,11 @@ func KeysFromSet(set *jwk.Set) (Keys, error) {
 			continue
 		}
 		if ops, ok := v[jwk.KeyOperations]; ok {
-			list, _ := ops.([]any)
-			if !slices.Contains(list, any("verify")) {
+			verify, valid := verificationOps(ops)
+			if !valid {
+				return nil, fmt.Errorf("jwt: %w: key set entry %d has invalid key_ops", jwk.ErrFormat, i)
+			}
+			if !verify {
 				continue
 			}
 		}
@@ -145,7 +149,13 @@ func KeysFromSet(set *jwk.Set) (Keys, error) {
 		if err != nil {
 			return nil, fmt.Errorf("jwt: key set entry %d: %w", i, err)
 		}
-		kid, _ := v[jwk.KeyID].(string)
+		var kid string
+		if id, present := v[jwk.KeyID]; present {
+			var ok bool
+			if kid, ok = id.(string); !ok {
+				return nil, fmt.Errorf("jwt: %w: key set entry %d has invalid kid", jwk.ErrFormat, i)
+			}
+		}
 		var alg jwa.Algorithm
 		if value, present := v[jwk.Algorithm]; present {
 			switch a := value.(type) {
@@ -164,6 +174,34 @@ func KeysFromSet(set *jwk.Set) (Keys, error) {
 		return nil, fmt.Errorf("jwt: %w: no key set entry has a supported \"kty\" and \"crv\"", jwk.ErrFormat)
 	}
 	return out, nil
+}
+
+// RFC 7517 §4.3 requires an array of distinct operation names. Accept
+// both a Go slice of strings and the representation from encoding/json.
+func verificationOps(value any) (verify, valid bool) {
+	switch ops := value.(type) {
+	case []string:
+		return checkOps(ops)
+	case []any:
+		return checkOps(ops)
+	default:
+		return false, false
+	}
+}
+
+func checkOps[T any](ops []T) (verify, valid bool) {
+	if ops == nil {
+		return false, false
+	}
+	seen := make(map[string]bool, len(ops))
+	for _, item := range ops {
+		op, ok := any(item).(string)
+		if !ok || seen[op] {
+			return false, false
+		}
+		seen[op] = true
+	}
+	return seen["verify"], true
 }
 
 // unrecognizedKey reports whether a set member names a "kty", or for "EC"

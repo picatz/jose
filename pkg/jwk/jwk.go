@@ -1,7 +1,6 @@
 package jwk
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -114,17 +113,23 @@ func ParseSet(data []byte) (*Set, error) {
 	if err := strictjson.CheckDuplicates(data); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrFormat, err)
 	}
-	var raw struct {
-		Keys *[]Key `json:"keys"`
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	if err := dec.Decode(&raw); err != nil {
+	// RFC 7517 §5.1 names "keys" exactly. Struct decoding also matches
+	// case variants, which may be unrelated extension members.
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrFormat, err)
 	}
-	if raw.Keys == nil {
+	raw, ok := members["keys"]
+	if !ok {
 		return nil, fmt.Errorf("%w: missing %q", ErrFormat, "keys")
 	}
-	set := &Set{Keys: *raw.Keys}
+	set := new(Set)
+	if err := json.Unmarshal(raw, &set.Keys); err != nil {
+		return nil, fmt.Errorf("%w: keys: %v", ErrFormat, err)
+	}
+	if set.Keys == nil {
+		return nil, fmt.Errorf("%w: keys must be an array of objects", ErrFormat)
+	}
 	if err := set.checkKeyIDs(); err != nil {
 		return nil, err
 	}
