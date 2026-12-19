@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -470,9 +471,7 @@ func randomBytes(n int) ([]byte, error) {
 // https://www.rfc-editor.org/rfc/rfc7516.html#section-5.1
 func Encrypt(h header.Parameters, plaintext []byte, key any) (string, error) {
 	protectedHeader := make(header.Parameters, len(h)+1)
-	for name, value := range h {
-		protectedHeader[name] = value
-	}
+	maps.Copy(protectedHeader, h)
 	alg, err := protectedHeader.Algorithm()
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrMalformed, err)

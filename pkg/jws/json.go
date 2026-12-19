@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -66,12 +67,8 @@ type JSONSignature struct {
 // be disjoint.
 func (s JSONSignature) Header() Header {
 	union := make(Header, len(s.Protected)+len(s.Unprotected))
-	for name, value := range s.Unprotected {
-		union[name] = value
-	}
-	for name, value := range s.Protected {
-		union[name] = value
-	}
+	maps.Copy(union, s.Unprotected)
+	maps.Copy(union, s.Protected)
 	return union
 }
 
