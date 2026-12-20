@@ -85,21 +85,6 @@ func stringMember(v Key, name string) (string, error) {
 	return s, nil
 }
 
-// ellipticCurve maps a JOSE curve name to its NIST curve and the matching
-// crypto/ecdh curve, which validates points.
-func ellipticCurve(name string) (elliptic.Curve, ecdh.Curve, error) {
-	switch name {
-	case CurveP256:
-		return elliptic.P256(), ecdh.P256(), nil
-	case CurveP384:
-		return elliptic.P384(), ecdh.P384(), nil
-	case CurveP521:
-		return elliptic.P521(), ecdh.P521(), nil
-	default:
-		return nil, nil, invalid("unsupported EC curve %q", name)
-	}
-}
-
 // curveNameOf returns the JOSE name for a NIST curve.
 func curveNameOf(curve elliptic.Curve) (string, error) {
 	switch curve {
@@ -114,61 +99,44 @@ func curveNameOf(curve elliptic.Curve) (string, error) {
 	}
 }
 
-// coordinate left-pads b to size bytes. Producers must emit full-length
-// coordinates (RFC 7518 §6.2.1.2); older ones sometimes trimmed leading zero
-// bytes, which is accepted on input but never produced.
-func coordinate(b []byte, size int, name string) ([]byte, error) {
-	if len(b) > size {
-		return nil, invalid("%q is %d bytes, longer than the %d-byte coordinate", name, len(b), size)
-	}
-	out := make([]byte, size)
-	copy(out[size-len(b):], b)
-	return out, nil
-}
-
-// ecPoint decodes and validates the uncompressed point of an EC JWK.
-func ecPoint(v Key) (elliptic.Curve, ecdh.Curve, []byte, error) {
+// ecPublicKey decodes the JWK as an uncompressed SEC 1 point.
+func ecPublicKey(v Key) (*ecdsa.PublicKey, error) {
 	crv, err := stringMember(v, Curve)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
-	curve, ecdhCurve, err := ellipticCurve(crv)
-	if err != nil {
-		return nil, nil, nil, err
+	var curve elliptic.Curve
+	switch crv {
+	case CurveP256:
+		curve = elliptic.P256()
+	case CurveP384:
+		curve = elliptic.P384()
+	case CurveP521:
+		curve = elliptic.P521()
+	default:
+		return nil, invalid("unsupported EC curve %q", crv)
 	}
 	size := (curve.Params().BitSize + 7) / 8
-	x, err := member(v, X)
+	point := make([]byte, 1+2*size)
+	point[0] = 4
+	// RFC 7518 §6.2.1.2 requires full-width coordinates. Accept older
+	// producers that trimmed leading zeroes by right-aligning each value.
+	for i, name := range [...]string{X, Y} {
+		b, err := member(v, name)
+		if err != nil {
+			return nil, err
+		}
+		if len(b) > size {
+			return nil, invalid("%q is %d bytes, longer than the %d-byte coordinate", name, len(b), size)
+		}
+		end := 1 + (i+1)*size
+		copy(point[end-len(b):end], b)
+	}
+	public, err := ecdsa.ParseUncompressedPublicKey(curve, point)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, invalid("point is not on %s", crv)
 	}
-	if x, err = coordinate(x, size, X); err != nil {
-		return nil, nil, nil, err
-	}
-	y, err := member(v, Y)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	if y, err = coordinate(y, size, Y); err != nil {
-		return nil, nil, nil, err
-	}
-	point := make([]byte, 0, 1+2*size)
-	point = append(point, 4)
-	point = append(point, x...)
-	point = append(point, y...)
-	// crypto/ecdh rejects the identity and points that are not on the curve.
-	if _, err := ecdhCurve.NewPublicKey(point); err != nil {
-		return nil, nil, nil, invalid("point is not on %s", crv)
-	}
-	return curve, ecdhCurve, point, nil
-}
-
-func ecdsaFromPoint(curve elliptic.Curve, point []byte) *ecdsa.PublicKey {
-	size := (len(point) - 1) / 2
-	return &ecdsa.PublicKey{
-		Curve: curve,
-		X:     new(big.Int).SetBytes(point[1 : 1+size]),
-		Y:     new(big.Int).SetBytes(point[1+size:]),
-	}
+	return public, nil
 }
 
 // MaxRSAModulusBytes bounds the RSA modulus a JWK may carry: 8192 bits.
@@ -223,11 +191,11 @@ func PublicKey(v Key) (crypto.PublicKey, error) {
 	}
 	switch kty {
 	case KeyTypeEC:
-		curve, _, point, err := ecPoint(v)
+		public, err := ecPublicKey(v)
 		if err != nil {
 			return nil, err
 		}
-		return ecdsaFromPoint(curve, point), nil
+		return public, nil
 	case KeyTypeRSA:
 		return rsaPublic(v)
 	case KeyTypeAKP:
@@ -328,22 +296,22 @@ func PrivateKey(v Key) (crypto.PrivateKey, error) {
 	}
 	switch kty {
 	case KeyTypeEC:
-		curve, ecdhCurve, point, err := ecPoint(v)
+		public, err := ecPublicKey(v)
 		if err != nil {
 			return nil, err
 		}
-		size := (curve.Params().BitSize + 7) / 8
+		size := (public.Curve.Params().BitSize + 7) / 8
 		if len(d) != size {
 			return nil, invalid("EC %q is %d bytes, want %d", D, len(d), size)
 		}
-		private, err := ecdhCurve.NewPrivateKey(d)
+		private, err := ecdsa.ParseRawPrivateKey(public.Curve, d)
 		if err != nil {
 			return nil, invalid("EC %q is out of range", D)
 		}
-		if string(private.PublicKey().Bytes()) != string(point) {
+		if !private.PublicKey.Equal(public) {
 			return nil, invalid("EC private key does not match its public point")
 		}
-		return &ecdsa.PrivateKey{PublicKey: *ecdsaFromPoint(curve, point), D: new(big.Int).SetBytes(d)}, nil
+		return private, nil
 	case KeyTypeRSA:
 		public, err := rsaPublic(v)
 		if err != nil {
@@ -435,11 +403,11 @@ func PublicValue(key any) (Key, error) {
 		if err != nil {
 			return nil, err
 		}
-		ecdhKey, err := key.ECDH()
+		point, err := key.Bytes()
 		if err != nil {
 			return nil, invalid("EC public key: %v", err)
 		}
-		return ecValue(crv, ecdhKey.Bytes()), nil
+		return ecValue(crv, point), nil
 	case *rsa.PublicKey:
 		if key.N == nil || key.N.Sign() <= 0 || key.E < 3 {
 			return nil, invalid("RSA public key is empty")

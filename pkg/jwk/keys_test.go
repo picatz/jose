@@ -19,19 +19,12 @@ import (
 // RFC 7518 §6.2.1.2: coordinates are always the full width of the curve,
 // even when the integer has leading zero bytes.
 func TestPublicValueUsesFixedWidthCoordinates(t *testing.T) {
-	var key *ecdsa.PrivateKey
-	for range 4096 {
-		candidate, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if candidate.X.BitLen() <= 248 || candidate.Y.BitLen() <= 248 {
-			key = candidate
-			break
-		}
-	}
-	if key == nil {
-		t.Skip("no short coordinate found")
+	// The P-521 generator's X coordinate starts with a zero byte.
+	scalar := make([]byte, 66)
+	scalar[65] = 1
+	key, err := ecdsa.ParseRawPrivateKey(elliptic.P521(), scalar)
+	if err != nil {
+		t.Fatal(err)
 	}
 	for name, value := range map[string]func() (jwk.Key, error){
 		"private key": func() (jwk.Key, error) { return jwk.PublicValue(key) },
@@ -46,16 +39,20 @@ func TestPublicValueUsesFixedWidthCoordinates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(b) != 32 {
-				t.Fatalf("%s: %s is %d bytes, want 32", name, member, len(b))
+			if len(b) != 66 {
+				t.Fatalf("%s: %s is %d bytes, want 66", name, member, len(b))
 			}
 		}
-		back, err := jwk.PublicKey(v)
-		if err != nil {
-			t.Fatal(err)
+		x, err := base64url.Decode(v[jwk.X].(string))
+		if err != nil || x[0] != 0 {
+			t.Fatalf("expected zero-padded X: %v", err)
 		}
-		if !key.PublicKey.Equal(back) {
-			t.Fatalf("%s: round trip changed the key", name)
+		for _, encoded := range []string{base64url.Encode(x), base64url.Encode(x[1:])} {
+			v[jwk.X] = encoded
+			back, err := jwk.PublicKey(v)
+			if err != nil || !key.PublicKey.Equal(back) {
+				t.Fatalf("%s: public key round trip: %v", name, err)
+			}
 		}
 	}
 }
