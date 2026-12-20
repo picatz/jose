@@ -1,6 +1,7 @@
 package dpop
 
 import (
+	"container/heap"
 	"context"
 	"errors"
 	"sync"
@@ -30,13 +31,13 @@ var ErrReplayCacheFull = errors.New("dpop: replay cache full")
 // The zero value is not usable; call [NewMemoryReplayCache].
 type MemoryReplayCache struct {
 	mu      sync.Mutex
-	entries map[string]time.Time
-	// earliest is a lower bound on the expiry of every entry. While the
-	// cache is full and now is before it, nothing can have expired, so a
-	// check refuses without scanning; a scan resets it to the exact value.
-	earliest time.Time
-	max      int
-	now      func() time.Time
+	entries map[string]*expiryBatch
+	queue   expiryQueue  // earliest deadline first, regardless of arrival order
+	last    *expiryBatch // most recently appended batch
+	spare   *expiryBatch // one empty batch for reuse
+	count   int          // queued identifiers, including expired ones awaiting removal
+	max     int
+	now     func() time.Time
 }
 
 // NewMemoryReplayCache returns a cache holding at most max unexpired
@@ -48,7 +49,7 @@ func NewMemoryReplayCache(max int, now func() time.Time) *MemoryReplayCache {
 	if now == nil {
 		now = time.Now
 	}
-	return &MemoryReplayCache{entries: make(map[string]time.Time), max: max, now: now}
+	return &MemoryReplayCache{entries: make(map[string]*expiryBatch), max: max, now: now}
 }
 
 // Seen implements [ReplayCache].
@@ -56,28 +57,70 @@ func (c *MemoryReplayCache) Seen(_ context.Context, jti string, expires time.Tim
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	current := c.now()
-	if expiry, ok := c.entries[jti]; ok && current.Before(expiry) {
+	if entry := c.entries[jti]; entry != nil && current.Before(entry.expires) {
 		return true, nil
 	}
-	if len(c.entries) >= c.max {
-		if current.Before(c.earliest) {
+	// Count queued records, not distinct IDs. Reusing expired IDs must
+	// never let the queue grow beyond the configured limit.
+	if c.count == c.max {
+		if current.Before(c.queue[0].expires) {
 			return false, ErrReplayCacheFull
 		}
-		c.earliest = time.Time{}
-		for id, expiry := range c.entries {
-			if !current.Before(expiry) {
-				delete(c.entries, id)
-			} else if c.earliest.IsZero() || expiry.Before(c.earliest) {
-				c.earliest = expiry
-			}
-		}
-		if len(c.entries) >= c.max {
-			return false, ErrReplayCacheFull
-		}
+		c.expireBatch()
 	}
-	if len(c.entries) == 0 || expires.Before(c.earliest) {
-		c.earliest = expires
+	if c.last == nil || c.last.expires != expires || len(c.last.ids) == maxBatchSize {
+		batch := c.spare
+		c.spare = nil
+		if batch == nil {
+			batch = new(expiryBatch)
+		}
+		batch.expires = expires
+		c.last = batch
+		heap.Push(&c.queue, batch)
 	}
-	c.entries[jti] = expires
+	c.count++
+	c.last.ids = append(c.last.ids, jti)
+	c.entries[jti] = c.last
 	return false, nil
+}
+
+// expireBatch removes the earliest batch with c.mu held. An expired ID
+// may have been recorded again before the cache reached capacity.
+func (c *MemoryReplayCache) expireBatch() {
+	batch := heap.Pop(&c.queue).(*expiryBatch)
+	for _, id := range batch.ids {
+		if c.entries[id] == batch {
+			delete(c.entries, id)
+		}
+	}
+	c.count -= len(batch.ids)
+	clear(batch.ids)
+	batch.ids = batch.ids[:0]
+	c.spare = batch
+	if batch == c.last {
+		c.last = nil
+	}
+}
+
+// Proofs often share a second-resolution iat. Group equal deadlines to
+// amortize heap operations, but bound the cleanup work of any one call.
+const maxBatchSize = 64
+
+type expiryBatch struct {
+	expires time.Time
+	ids     []string
+}
+
+type expiryQueue []*expiryBatch
+
+func (q expiryQueue) Len() int           { return len(q) }
+func (q expiryQueue) Less(i, j int) bool { return q[i].expires.Before(q[j].expires) }
+func (q expiryQueue) Swap(i, j int)      { q[i], q[j] = q[j], q[i] }
+func (q *expiryQueue) Push(v any)        { *q = append(*q, v.(*expiryBatch)) }
+func (q *expiryQueue) Pop() any {
+	last := len(*q) - 1
+	batch := (*q)[last]
+	(*q)[last] = nil
+	*q = (*q)[:last]
+	return batch
 }
