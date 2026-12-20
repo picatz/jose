@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -101,5 +102,99 @@ func TestStaleBoundaryAndRecovery(t *testing.T) {
 		check(3, jwkhttp.ErrFetch)
 		time.Sleep(time.Minute)
 		check(4, nil)
+	})
+}
+
+// Hold a fetch open until the test releases it or the request is canceled.
+func gatedKeys(release <-chan struct{}, calls *atomic.Int32) *jwkhttp.Keys {
+	transport := fetchFunc(func(r *http.Request) (*http.Response, error) {
+		calls.Add(1)
+		select {
+		case <-release:
+			return keyResponse(), nil
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	})
+	return &jwkhttp.Keys{URL: "https://issuer.example/keys", Client: &http.Client{Transport: transport}}
+}
+
+func TestKeysFirstFetchWaitersCoalesce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		release := make(chan struct{})
+		source := gatedKeys(release, &calls)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		first := make(chan error, 1)
+		go func() { _, err := source.Keys(ctx, "one"); first <- err }()
+		synctest.Wait()
+		cancel()
+		if err := <-first; !errors.Is(err, context.Canceled) {
+			t.Fatalf("first waiter: %v", err)
+		}
+
+		// Later callers must still join the outstanding fetch.
+		const waiters = 16
+		results := make(chan error, waiters)
+		for range waiters {
+			go func() {
+				keys, err := source.Keys(t.Context(), "one")
+				if err == nil && (len(keys) != 1 || keys[0].ID != "one") {
+					t.Errorf("unexpected keys: %v", keys)
+				}
+				results <- err
+			}()
+		}
+		synctest.Wait()
+		if len(results) != 0 || calls.Load() != 1 {
+			t.Errorf("before release: %d results, %d fetches", len(results), calls.Load())
+		}
+		close(release)
+		for range waiters {
+			if err := <-results; err != nil {
+				t.Error(err)
+			}
+		}
+		if got := calls.Load(); got != 1 {
+			t.Errorf("got %d fetches, want 1", got)
+		}
+	})
+}
+
+func TestKeysSlowRefetchDoesNotBlockCachedKid(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		release := make(chan struct{}, 1)
+		release <- struct{}{} // Let the initial lookup populate the cache.
+		source := gatedKeys(release, &calls)
+		if _, err := source.Keys(t.Context(), "one"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(jwkhttp.DefaultRefetchInterval)
+		done := make(chan error, 1)
+		go func() { _, err := source.Keys(t.Context(), "missing"); done <- err }()
+		synctest.Wait()
+		if len(done) != 0 || calls.Load() != 2 {
+			t.Errorf("expected a refresh in progress, got %d fetches", calls.Load())
+		}
+		// Neither lookup should advance the virtual clock or start another fetch.
+		start := time.Now()
+		for kid, want := range map[string]int{"one": 1, "other": 0} {
+			keys, err := source.Keys(t.Context(), kid)
+			if err != nil || len(keys) != want {
+				t.Errorf("Keys(%q) = %v, %v", kid, keys, err)
+			}
+		}
+		if elapsed := time.Since(start); elapsed != 0 {
+			t.Errorf("lookups blocked for %v", elapsed)
+		}
+		close(release)
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+		if got := calls.Load(); got != 2 {
+			t.Errorf("got %d fetches, want 2", got)
+		}
 	})
 }
