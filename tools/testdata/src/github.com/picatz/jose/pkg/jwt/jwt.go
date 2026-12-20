@@ -19,4 +19,5 @@ func NewContext(any, *Token) any                        { return nil }
 
 type TypedVerifier[T any] struct{}
 
-func (TypedVerifier[T]) Verify(any, string) (T, error) { var t T; return t, nil }
+func (TypedVerifier[T]) Verify(any, string) (T, error)       { var t T; return t, nil }
+func (TypedVerifier[T]) VerifyBearer(any, string) (T, error) { var t T; return t, nil }

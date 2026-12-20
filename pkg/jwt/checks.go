@@ -24,6 +24,17 @@ type TypedVerifier[T any] struct {
 // [ErrClaims] and the check's error. Context cancellation takes precedence
 // over a check's result.
 func (v TypedVerifier[T]) Verify(ctx context.Context, raw string) (T, error) {
+	return v.verify(ctx, raw, false)
+}
+
+// VerifyBearer is like [TypedVerifier.Verify] but rejects any token
+// containing a "cnf" claim before application decoding or checks.
+// Sender-constrained tokens require a separate proof of possession.
+func (v TypedVerifier[T]) VerifyBearer(ctx context.Context, raw string) (T, error) {
+	return v.verify(ctx, raw, true)
+}
+
+func (v TypedVerifier[T]) verify(ctx context.Context, raw string, bearer bool) (T, error) {
 	var zero T
 	for i, check := range v.Checks {
 		if check == nil {
@@ -33,7 +44,7 @@ func (v TypedVerifier[T]) Verify(ctx context.Context, raw string) (T, error) {
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
-	claims, err := VerifyAs[T](ctx, v.Verifier, raw)
+	claims, err := verifyAs[T](ctx, v.Verifier, raw, bearer)
 	if err != nil {
 		return zero, err
 	}
