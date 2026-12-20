@@ -62,3 +62,44 @@ of each workload. Manually running the Test workflow publishes the same
 report on native Linux amd64 and arm64 runners. Compare libraries within
 each runner. Hosted CPU availability varies. The parallel numbers are
 aggregate time per operation, so lower is better even at higher CPU counts.
+
+## WebAssembly
+
+Run from this directory with Go 1.27+, Python 3.11+, Node 24 and Chromium.
+Set `CHROME` to the browser executable if needed. No browser profile, credentials
+or external service are required. Use an empty directory for the binaries.
+
+```sh
+out=$(mktemp -d)
+bash wasm/build.sh "$out"
+python3 wasm/run.py "$out" --samples 9 > "$out/samples.txt"
+go tool benchstat -row .fullname -col /lib "$out/samples.txt"
+```
+
+Use `--target wasip1` or `--target js` to run one host. Repeat with
+`--reverse` to check for ordering effects. A native process
+generates ephemeral keys and a common set of signed fixtures at run time.
+The valid JWTs have five minutes remaining. Run on a quiet host and keep
+the run shorter than this. An unexpected verification result stops the run.
+
+- Each program links one verifier, the same public key loader (PKIX DER)
+  and the measurement driver. Size reports include those components and
+  the Go runtime, excluding fixtures, the issuer and JavaScript glue.
+  Gzip uses level 9. These are stripped application sizes, not library sizes.
+- Each program runs in a new Chromium worker on loopback or a new Node
+  WASI preview 1 process. Warm measurements exclude startup, compilation,
+  key loading, request construction and host crossings for input or output.
+  Each batch targets at least 40 ms during calibration. Allocations come
+  from Go runtime counters, excluding browser and Node memory.
+- Adapters pin the algorithm and check signature, issuer, audience and
+  required expiration with 30 seconds of leeway. Before timing they reject
+  signed fixtures with a wrong issuer or audience, expired or missing
+  expiration, and a separate invalid signature. Timings cover valid and
+  expired tokens. Claims include two audiences, subject, ID, issuance time,
+  client ID, roles and scope. Native decoding and policy defaults still vary.
+- `bearer` is a separate picatz workload. It sets the header, runs
+  RequireBearer with typed claims and checks a role using a reused request
+  and response writer. It includes no sockets, TLS or Fetch requests.
+
+Host scheduling, V8 tiering and garbage collection affect these measurements.
+Repeat whole runs before treating small timing differences as meaningful.
