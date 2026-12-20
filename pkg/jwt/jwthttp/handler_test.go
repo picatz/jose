@@ -97,6 +97,11 @@ func TestRequireBearer(t *testing.T) {
 	down := *v.Verifier
 	down.Keys = jwt.KeySourceFunc(func(context.Context, string) ([]jwt.Key, error) { return nil, errors.New("private backend details") })
 	unavailable := jwt.TypedVerifier[identity]{Verifier: &down}
+	offline := jwt.TypedVerifier[identity]{Verifier: v.Verifier, Checks: []jwt.ClaimCheck[identity]{
+		func(context.Context, identity) error {
+			return fmt.Errorf("%w: private revocation service details", jwt.ErrCheckUnavailable)
+		},
+	}}
 	const invalid = `Bearer error="invalid_token"`
 	for _, tc := range []struct {
 		name      string
@@ -113,6 +118,7 @@ func TestRequireBearer(t *testing.T) {
 		{"audience", []string{sign(jwt.ClaimsSet{jwt.Audience: "elsewhere"})}, v, 401, invalid},
 		{"check", []string{sign(jwt.ClaimsSet{jwt.Subject: ""})}, v, 401, invalid},
 		{"bound", []string{sign(jwt.ClaimsSet{jwt.Confirmation: map[string]string{"jkt": "holder"}})}, v, 401, invalid},
+		{"check unavailable", []string{valid}, offline, 503, ""},
 		{"backend", []string{valid}, unavailable, 503, ""},
 		{"configuration", []string{valid}, jwt.TypedVerifier[identity]{}, 500, ""},
 		{"canceled", []string{valid}, v, 503, ""},

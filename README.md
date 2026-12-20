@@ -129,6 +129,8 @@ For reusable requirements, [compose checks](pkg/jwt/checks_test.go) with
 For HTTP servers, [`jwthttp.RequireBearer`](pkg/jwt/jwthttp/handler_test.go)
 passes verified claims directly to a handler. It rejects tokens carrying `cnf`.
 Check resource permissions in the handler.
+When a required service is down, [wrap `jwt.ErrCheckUnavailable`](pkg/jwt/checks_test.go)
+to fail closed with HTTP 503 without asking clients to refresh valid credentials.
 
 On the client, [`jwthttp.Transport`](pkg/jwt/jwthttp/transport_test.go) calls
 your access token source only for an exact HTTPS host, including its port.
