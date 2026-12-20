@@ -5,6 +5,8 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- `jwthttp.TokenCache` shares access token refreshes across concurrent requests.
+
 - `jwthttp.Transport` attaches bearer access tokens to a single HTTPS host.
 
 - `jwthttp.RequireBearer` passes verified claims to typed handlers.
