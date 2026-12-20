@@ -92,11 +92,37 @@ func adapters(t testing.TB, alg jwa.Algorithm, priv, pub any) []implementation {
 		return token.String(), nil
 	}, func(raw string) error { _, err := v.Verify(ctx, raw); return err }}
 	// Only compare implementations that use the same wire identifier.
-	switch alg {
-	case jwa.Ed25519, jwa.MLDSA44, jwa.MLDSA65, jwa.MLDSA87:
+	if alg == jwa.Ed25519 {
 		return []implementation{local}
 	}
 	name := string(alg)
+	ja := jose.SignatureAlgorithm(name)
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: ja, Key: priv}, new(jose.SignerOptions).WithType("JWT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := gj.Expected{Issuer: issuer, AnyAudience: gj.Audience{audience}}
+	jClaims := gj.Claims{Subject: subject, Issuer: issuer, Audience: aud, Expiry: gj.NewNumericDate(exp)}
+
+	goJose := implementation{"go-jose", func() (string, error) { return gj.Signed(signer).Claims(jClaims).Serialize() }, func(raw string) error {
+		token, err := gj.ParseSigned(raw, []jose.SignatureAlgorithm{ja})
+		if err != nil {
+			return err
+		}
+		var c gj.Claims
+		if err := token.Claims(pub, &c); err != nil {
+			return err
+		}
+		if c.Expiry == nil {
+			return errors.New("missing exp")
+		}
+		return c.ValidateWithLeeway(expected, jwt.DefaultLeeway)
+	}}
+	switch alg {
+	case jwa.MLDSA44, jwa.MLDSA65, jwa.MLDSA87:
+		return []implementation{local, goJose}
+	}
+
 	method := golang.GetSigningMethod(name)
 	parser := golang.NewParser(
 		golang.WithValidMethods([]string{name}),
@@ -107,14 +133,6 @@ func adapters(t testing.TB, alg jwa.Algorithm, priv, pub any) []implementation {
 	)
 	keyFunc := func(*golang.Token) (any, error) { return pub, nil }
 	gClaims := golang.RegisteredClaims{Subject: subject, Issuer: issuer, Audience: aud, ExpiresAt: golang.NewNumericDate(exp)}
-
-	ja := jose.SignatureAlgorithm(name)
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: ja, Key: priv}, new(jose.SignerOptions).WithType("JWT"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	expected := gj.Expected{Issuer: issuer, AnyAudience: gj.Audience{audience}}
-	jClaims := gj.Claims{Subject: subject, Issuer: issuer, Audience: aud, Expiry: gj.NewNumericDate(exp)}
 
 	xa, ok := xalg.LookupSignatureAlgorithm(name)
 	if !ok {
@@ -139,20 +157,7 @@ func adapters(t testing.TB, alg jwa.Algorithm, priv, pub any) []implementation {
 			_, err := parser.ParseWithClaims(raw, new(golang.RegisteredClaims), keyFunc)
 			return err
 		}},
-		{"go-jose", func() (string, error) { return gj.Signed(signer).Claims(jClaims).Serialize() }, func(raw string) error {
-			token, err := gj.ParseSigned(raw, []jose.SignatureAlgorithm{ja})
-			if err != nil {
-				return err
-			}
-			var c gj.Claims
-			if err := token.Claims(pub, &c); err != nil {
-				return err
-			}
-			if c.Expiry == nil {
-				return errors.New("missing exp")
-			}
-			return c.ValidateWithLeeway(expected, jwt.DefaultLeeway)
-		}},
+		goJose,
 		{"jwx", func() (string, error) {
 			signed, err := jwx.Sign(xClaims, jwx.WithKey(xa, priv))
 			return string(signed), err
