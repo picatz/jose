@@ -219,8 +219,19 @@ func (t *Signature) compact() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	t.raw = string(input) + "." + base64url.Encode(t.Signature)
+	t.raw = compactSignature(input, t.Signature)
 	return t.raw, nil
+}
+
+// compactSignature writes the signature directly into the final string.
+// An ML-DSA signature alone can exceed 6 KiB after encoding.
+func compactSignature(input, signature []byte) string {
+	var dst strings.Builder
+	dst.Grow(len(input) + 1 + base64url.EncodedLen(len(signature)))
+	dst.Write(input)
+	dst.WriteByte('.')
+	base64url.Write(&dst, signature)
+	return dst.String()
 }
 
 // Preserve the protected header exactly as signed or received. Equivalent
@@ -324,7 +335,7 @@ func (t *Signature) Sign(key any) ([]byte, error) {
 		segment, _, _ := bytes.Cut(signingInput, []byte("."))
 		next.encodedHeader = string(segment)
 	} else {
-		next.raw = string(signingInput) + "." + base64url.Encode(signature)
+		next.raw = compactSignature(signingInput, signature)
 	}
 	*t = next
 

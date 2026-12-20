@@ -2,6 +2,8 @@ package base64url
 
 import (
 	"bytes"
+	"encoding/base64"
+	"strings"
 	"testing"
 )
 
@@ -48,6 +50,25 @@ func FuzzCanonical(f *testing.F) {
 	f.Fuzz(func(t *testing.T, s string) {
 		if data, err := Decode(s); err == nil && Encode(data) != s {
 			t.Fatalf("accepted noncanonical %q", s)
+		}
+	})
+}
+
+func FuzzEncode(f *testing.F) {
+	// Around chunk boundaries and at all three ML-DSA signature lengths.
+	for _, n := range []int{0, 1, 2, 3, 767, 768, 769, 1535, 1536, 1537, 2420, 3309, 4627} {
+		f.Add(bytes.Repeat([]byte{0xfb}, n))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		want := base64.RawURLEncoding.EncodeToString(data)
+		if Encode(data) != want {
+			t.Fatalf("encoding mismatch at length %d", len(data))
+		}
+		var dst strings.Builder
+		dst.WriteString("header.payload.")
+		Write(&dst, data)
+		if dst.String() != "header.payload."+want {
+			t.Fatalf("append mismatch at length %d", len(data))
 		}
 	})
 }

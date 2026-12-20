@@ -3,6 +3,7 @@ package base64url
 import (
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -11,7 +12,19 @@ var enc = base64.RawURLEncoding.Strict()
 // Encode returns the unpadded base64url encoding of b. Empty input yields an
 // empty string.
 func Encode(b []byte) string {
-	return enc.EncodeToString(b)
+	var dst strings.Builder
+	dst.Grow(EncodedLen(len(b)))
+	Write(&dst, b)
+	return dst.String()
+}
+
+// Write appends the encoding of src to dst without a full-size temporary.
+// Each non-final chunk must contain a whole number of three-byte groups.
+func Write(dst *strings.Builder, src []byte) {
+	var buf [1024]byte
+	for chunk := range slices.Chunk(src, len(buf)/4*3) {
+		dst.Write(AppendEncode(buf[:0], chunk))
+	}
 }
 
 // Decode returns the bytes encoded by the unpadded base64url string s.
