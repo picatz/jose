@@ -22,6 +22,7 @@ type check interface {
 }
 
 func discarded(v *V, s *jws.Signature, m *jws.JSON, d jwe.Decrypter, p *dpop.Verifier, c *jwtchain.Policy, h jwehpke.Suite) {
+	tok.TypedVerifier[struct{}]{}.Verify(nil, "")      // want "discarded error from jwt.TypedVerifier.Verify"
 	v.Verify(nil, "")                                  // want "discarded error from jwt.Verifier.Verify"
 	token, _ := v.Verify(nil, "")                      // want "discarded error from jwt.Verifier.Verify"
 	_, _ = (*V).Verify(v, nil, "")                     // want "discarded error from jwt.Verifier.Verify"

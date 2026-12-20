@@ -5,6 +5,8 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- `jwt.TypedVerifier[T]` runs ordered application claim checks after verification.
+
 - `jwt.VerifyAs[T]` verifies before decoding application claims from the
   signed JSON. `jwt.AudienceList` accepts both forms of the audience claim.
 
