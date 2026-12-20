@@ -36,8 +36,9 @@ timings are advisory. Confirm changes on a quiet machine.
 ## Additional workloads
 
 - Ed25519 keys use the shared EdDSA identifier for four-library interop.
-  Fully specified Ed25519 and ML-DSA-44, -65 and -87 run separately with
-  picatz/jose. Compare only matching wire algorithms.
+  ML-DSA-44, -65 and -87 run with picatz/jose and go-jose, including
+  bidirectional interop. Fully specified Ed25519 runs with picatz/jose.
+  Compare only matching wire algorithms.
 - BenchmarkJWE compares compact direct A256GCM with go-jose for 256-byte
   and 4 KiB messages. Both decrypt the same input, including parsing.
 - [BenchmarkPostQuantum](../x/jwehpke/pq_test.go) measures compact HPKE
