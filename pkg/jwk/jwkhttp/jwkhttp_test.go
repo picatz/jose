@@ -168,13 +168,11 @@ func TestKeysSingleFlight(t *testing.T) {
 	k := &Keys{URL: s.URL, Client: s.Client()}
 	var wg sync.WaitGroup
 	for range 32 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if _, err := k.Keys(t.Context(), "a"); err != nil {
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if got := s.hits.Load(); got != 1 {
@@ -427,13 +425,11 @@ func TestKeysFirstFetchWaitersCoalesce(t *testing.T) {
 	k := &Keys{URL: slow.URL, Client: slow.Client()}
 	var wg sync.WaitGroup
 	for range 16 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if keys, err := k.Keys(t.Context(), "a"); err != nil || len(keys) != 1 {
 				t.Errorf("Keys = %v, %v", keys, err)
 			}
-		}()
+		})
 	}
 	<-slow.entered
 	time.Sleep(50 * time.Millisecond) // let the others queue up

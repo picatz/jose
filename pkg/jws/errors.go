@@ -64,8 +64,7 @@ func unwrapAll(err error) []error {
 
 // context prefixes the detail of err with what, keeping its kind.
 func context(err error, what string) error {
-	var e *jwsError
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*jwsError](err); ok {
 		return &jwsError{kind: e.kind, detail: what + ": " + e.detail, cause: e}
 	}
 	return fmt.Errorf("jws: %s: %w", what, err)
