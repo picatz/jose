@@ -126,6 +126,9 @@ Check required fields and authorization rules after verification. Use
 `jwt.AudienceList` for an `aud` field that can hold one or several audiences.
 For reusable requirements, [compose checks](pkg/jwt/checks_test.go) with
 `jwt.TypedVerifier[Claims]`. A failed check returns no claims.
+For HTTP servers, [`jwthttp.RequireBearer`](pkg/jwt/jwthttp/handler_test.go)
+passes verified claims directly to a handler. It rejects tokens carrying `cnf`.
+Check resource permissions in the handler.
 
 ## Post-quantum signatures
 
@@ -158,7 +161,7 @@ both a classical and a post-quantum signature.
 | Package | What it does |
 | --- | --- |
 | [`jwt`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwt) | Mint, decode and verify JSON Web Tokens; `Verifier` enforces algorithm allow-lists, `typ` and claim checks |
-| [`jwt/jwthttp`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwt/jwthttp) | Read and set bearer tokens in HTTP Authorization headers |
+| [`jwt/jwthttp`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwt/jwthttp) | Verify bearer tokens and pass typed claims to HTTP handlers |
 | [`jws`](https://pkg.go.dev/github.com/picatz/jose/pkg/jws) | Sign and verify JWS with any `crypto.Signer`, compact or JSON (general and flattened), with detached and unencoded (RFC 7797) payloads |
 | [`jwe`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwe) | Encrypt and decrypt compact and JSON (general/flattened, multi-recipient) JWE: ECDH-ES, RSA-OAEP, AES key wrap, `dir`; GCM and CBC-HS; `Decrypter` carries the key and policy |
 | [`jwk`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwk) | Parse and emit JWKs and JWK Sets strictly; [`thumbprint`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwk/thumbprint) computes RFC 7638 thumbprints and RFC 9278 URIs |

@@ -5,6 +5,9 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- `jwthttp.RequireBearer` passes verified claims to typed handlers.
+  `jwt.TypedVerifier.VerifyBearer` rejects sender-constrained tokens.
+
 - `jwt.TypedVerifier[T]` runs ordered application claim checks after verification.
 
 - `jwt.VerifyAs[T]` verifies before decoding application claims from the

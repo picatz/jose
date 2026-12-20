@@ -22,11 +22,12 @@ type check interface {
 }
 
 func discarded(v *V, s *jws.Signature, m *jws.JSON, d jwe.Decrypter, p *dpop.Verifier, c *jwtchain.Policy, h jwehpke.Suite) {
-	tok.TypedVerifier[struct{}]{}.Verify(nil, "")      // want "discarded error from jwt.TypedVerifier.Verify"
-	v.Verify(nil, "")                                  // want "discarded error from jwt.Verifier.Verify"
-	token, _ := v.Verify(nil, "")                      // want "discarded error from jwt.Verifier.Verify"
-	_, _ = (*V).Verify(v, nil, "")                     // want "discarded error from jwt.Verifier.Verify"
-	var claims, _ = tok.VerifyAs[struct{}](nil, v, "") // want "discarded error from jwt.VerifyAs"
+	tok.TypedVerifier[struct{}]{}.VerifyBearer(nil, "") // want "discarded error from jwt.TypedVerifier.VerifyBearer"
+	tok.TypedVerifier[struct{}]{}.Verify(nil, "")       // want "discarded error from jwt.TypedVerifier.Verify"
+	v.Verify(nil, "")                                   // want "discarded error from jwt.Verifier.Verify"
+	token, _ := v.Verify(nil, "")                       // want "discarded error from jwt.Verifier.Verify"
+	_, _ = (*V).Verify(v, nil, "")                      // want "discarded error from jwt.Verifier.Verify"
+	var claims, _ = tok.VerifyAs[struct{}](nil, v, "")  // want "discarded error from jwt.VerifyAs"
 	_, _ = token, claims
 	_ = (s.Verify(nil))                 // want "discarded error from jws.Signature.Verify"
 	_, _ = s.Verify(nil), s.Verify(nil) // want "discarded error from jws.Signature.Verify" "discarded error from jws.Signature.Verify"

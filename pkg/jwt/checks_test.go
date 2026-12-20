@@ -126,3 +126,17 @@ func TestTypedVerifier(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifyBearerBeforeDecode(t *testing.T) {
+	f := newVerifierFixture(t)
+	v := jwt.TypedVerifier[rejectClaims]{Verifier: f.verifier}
+	for _, cnf := range []any{nil, "invalid", map[string]any{"jkt": "holder"}} {
+		raw := f.sign(t, func(_ jws.Header, c map[string]any) { c[jwt.Confirmation] = cnf })
+		if _, err := v.VerifyBearer(t.Context(), raw); !errors.Is(err, jwt.ErrClaims) || !errors.Is(err, jwt.ErrInvalidToken) || errors.Is(err, errCustom) {
+			t.Fatalf("VerifyBearer with cnf %v: %v", cnf, err)
+		}
+		if _, err := v.Verify(t.Context(), raw); !errors.Is(err, errCustom) {
+			t.Fatalf("Verify with cnf %v: %v", cnf, err)
+		}
+	}
+}

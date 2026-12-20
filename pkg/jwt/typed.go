@@ -19,10 +19,17 @@ import (
 // On failure VerifyAs returns the zero value of T. A decoding error wraps
 // [ErrInvalidToken], [ErrClaims] and the underlying JSON error.
 func VerifyAs[T any](ctx context.Context, v *Verifier, raw string) (T, error) {
+	return verifyAs[T](ctx, v, raw, false)
+}
+
+func verifyAs[T any](ctx context.Context, v *Verifier, raw string, bearer bool) (T, error) {
 	var zero T
-	signature, _, err := v.verify(ctx, raw)
+	signature, verified, err := v.verify(ctx, raw)
 	if err != nil {
 		return zero, err
+	}
+	if _, bound := verified[Confirmation]; bearer && bound {
+		return zero, refuse(ErrClaims, "bearer token contains a confirmation claim")
 	}
 	// Decode the original bytes so integers need never round-trip through float64.
 	var claims T
