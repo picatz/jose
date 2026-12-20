@@ -157,7 +157,7 @@ func FetchSet(ctx context.Context, rawURL string, client *http.Client) (*jwk.Set
 // selects a safe default.
 type Keys struct {
 	// URL is the JWK Set location, configured by you and never taken from
-	// a token.
+	// a token. Use a separate Keys for each URL.
 	URL string
 	// Client performs the fetch; nil means [http.DefaultClient]. Each
 	// fetch is also bounded to 15 seconds.
@@ -175,13 +175,14 @@ type Keys struct {
 	// clamped to [0, MaxMaxStale] (negative disables stale serving).
 	MaxStale time.Duration
 
-	mu        sync.Mutex
-	keys      jwt.Keys
-	fetched   time.Time // last successful fetch
-	attempted time.Time // last attempt, successful or not
-	lastErr   error
-	inflight  chan struct{}    // closed when the in-flight fetch finishes
-	now       func() time.Time // for tests
+	mu         sync.Mutex
+	checkedURL string // last URL that passed checkURL
+	keys       jwt.Keys
+	fetched    time.Time // last successful fetch
+	attempted  time.Time // last attempt, successful or not
+	lastErr    error
+	inflight   chan struct{}    // closed when the in-flight fetch finishes
+	now        func() time.Time // for tests
 }
 
 var _ jwt.KeySource = (*Keys)(nil)
@@ -197,9 +198,6 @@ func clamp(d, def, lo, hi time.Duration) time.Duration {
 // kid (or all keys when kid is empty), fetching or refreshing the set as
 // described on [Keys].
 func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
-	if err := checkURL(k.URL); err != nil {
-		return nil, err
-	}
 	ttl := clamp(k.TTL, DefaultTTL, MinTTL, MaxTTL)
 	interval := clamp(k.RefetchInterval, DefaultRefetchInterval, MinRefetchInterval, MaxRefetchInterval)
 	maxStale := k.MaxStale
@@ -218,6 +216,15 @@ func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
 	waited := false
 	for {
 		k.mu.Lock()
+		// Avoid parsing the configured URL on every cache hit. FetchSet
+		// still validates each request and redirect independently.
+		if k.checkedURL == "" || k.checkedURL != k.URL {
+			if err := checkURL(k.URL); err != nil {
+				k.mu.Unlock()
+				return nil, err
+			}
+			k.checkedURL = k.URL
+		}
 		now := k.clock()
 		have := k.keys != nil
 		age := now.Sub(k.fetched)

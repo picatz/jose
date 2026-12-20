@@ -363,3 +363,22 @@ func TestFetchSetRedirectSchemes(t *testing.T) {
 		t.Fatalf("http->http loopback: %v, %v", set, err)
 	}
 }
+
+func TestCachedKeysCheckURL(t *testing.T) {
+	s := newJWKSServer(t, "one")
+	source, _ := newKeys(s)
+	if _, err := source.Keys(t.Context(), "one"); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{"", "http://issuer.example/jwks", "https://user@issuer.example/jwks"} {
+		source.URL = raw
+		for range 2 {
+			if keys, err := source.Keys(t.Context(), "one"); !errors.Is(err, ErrInsecureURL) || len(keys) != 0 {
+				t.Fatalf("cached lookup with URL %q = %v, %v", raw, keys, err)
+			}
+		}
+	}
+	if hits := s.hits.Load(); hits != 1 {
+		t.Fatalf("got %d requests, want 1", hits)
+	}
+}
