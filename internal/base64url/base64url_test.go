@@ -48,8 +48,22 @@ func FuzzCanonical(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		if data, err := Decode(s); err == nil && Encode(data) != s {
-			t.Fatalf("accepted noncanonical %q", s)
+		want, err := base64.RawURLEncoding.Strict().DecodeString(s)
+		data, decodeErr := Decode(s)
+		dst := make([]byte, 1, 1+DecodedLen(len(s)))
+		dst[0] = 42
+		got, appendErr := AppendDecode(dst, s)
+		if err != nil || strings.ContainsAny(s, "\r\n") {
+			if decodeErr == nil || appendErr == nil || data != nil || got != nil {
+				t.Fatalf("accepted noncanonical %q", s)
+			}
+			return
+		}
+		if decodeErr != nil || !bytes.Equal(data, want) || Encode(data) != s {
+			t.Fatalf("Decode(%q) = %x, %v", s, data, decodeErr)
+		}
+		if appendErr != nil || !bytes.Equal(got, append([]byte{42}, want...)) {
+			t.Fatalf("AppendDecode(%q) = %x, %v", s, got, appendErr)
 		}
 	})
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/cipher"
 	"crypto/hpke"
 	"crypto/rand"
+	"slices"
 
 	"github.com/picatz/jose/internal/base64url"
 	"github.com/picatz/jose/internal/strictjson"
@@ -101,10 +102,7 @@ func (s Suite) open(key hpke.PrivateKey, m message) ([]byte, error) {
 	if err != nil || len(encrypted) == 0 {
 		return nil, ErrDecrypt
 	}
-	ciphertext, err := base64url.Decode(m.Ciphertext)
-	if err != nil {
-		return nil, ErrDecrypt
-	}
+	var ciphertext []byte
 	enc := encrypted
 	if p.cekSize != 0 {
 		if h["enc"] != string(s.Encryption) || len(encrypted) != p.cekSize+16 {
@@ -114,7 +112,14 @@ func (s Suite) open(key hpke.PrivateKey, m message) ([]byte, error) {
 		if err != nil || len(enc) == 0 {
 			return nil, ErrDecrypt
 		}
-	} else if m.IV != "" || m.Tag != "" {
+		ciphertext, err = m.sealed()
+	} else {
+		if m.IV != "" || m.Tag != "" {
+			return nil, ErrDecrypt
+		}
+		ciphertext, err = base64url.Decode(m.Ciphertext)
+	}
+	if err != nil {
 		return nil, ErrDecrypt
 	}
 	recipient, err := hpke.NewRecipient(enc, key, p.kdf, p.aead, s.info())
@@ -132,22 +137,33 @@ func (s Suite) open(key hpke.PrivateKey, m message) ([]byte, error) {
 	if err != nil || len(cek) != p.cekSize {
 		return nil, ErrDecrypt
 	}
-	iv, err := base64url.Decode(m.IV)
-	if err != nil || len(iv) != 12 {
-		return nil, ErrDecrypt
-	}
-	tag, err := base64url.Decode(m.Tag)
-	if err != nil || len(tag) != 16 {
-		return nil, ErrDecrypt
-	}
 	gcm, err := contentCipher(cek)
 	if err != nil {
 		return nil, ErrDecrypt
 	}
-	sealed := append(append(iv, ciphertext...), tag...)
-	plaintext, err := gcm.Open(nil, nil, sealed, m.authData())
+	// Open in place in the private decode buffer. Keep the nonce and tag
+	// storage outside the capacity of the result.
+	plaintext, err := gcm.Open(ciphertext[:0], nil, ciphertext, m.authData())
 	if err != nil {
 		return nil, ErrDecrypt
 	}
-	return plaintext, nil
+	return slices.Clip(plaintext), nil
+}
+
+// sealed reconstructs the nonce || ciphertext || tag layout required by
+// cipher.NewGCMWithRandomNonce in one allocation.
+func (m message) sealed() ([]byte, error) {
+	const nonceSize, tagSize = 12, 16
+	if len(m.IV) != base64url.EncodedLen(nonceSize) || len(m.Tag) != base64url.EncodedLen(tagSize) {
+		return nil, ErrDecrypt
+	}
+	buf := make([]byte, 0, nonceSize+base64url.DecodedLen(len(m.Ciphertext))+tagSize)
+	for _, part := range []string{m.IV, m.Ciphertext, m.Tag} {
+		var err error
+		buf, err = base64url.AppendDecode(buf, part)
+		if err != nil {
+			return nil, ErrDecrypt
+		}
+	}
+	return buf, nil
 }
