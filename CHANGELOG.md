@@ -5,6 +5,9 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- `jwt.KeySourceFunc` and `dpop.ReplayCacheFunc` adapt application functions
+  to the verification interfaces. A nil function returns an error.
+
 ### Go 1.27 and JSON
 
 - The core module now requires Go 1.27 with JSON v2 enabled (the default).

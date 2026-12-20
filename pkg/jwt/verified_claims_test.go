@@ -106,7 +106,7 @@ func TestOverflowErrorOrder(t *testing.T) {
 	if _, err := f.verifier.Verify(t.Context(), signed); !errors.Is(err, jwt.ErrSignature) {
 		t.Fatalf("without matching key: %v", err)
 	}
-	f.verifier.Keys = keySourceFunc(func(context.Context, string) ([]jwt.Key, error) {
+	f.verifier.Keys = jwt.KeySourceFunc(func(context.Context, string) ([]jwt.Key, error) {
 		t.Fatal("key lookup before syntax checks")
 		return nil, nil
 	})

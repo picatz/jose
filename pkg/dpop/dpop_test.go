@@ -410,3 +410,38 @@ func TestEd25519OptIn(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReplayCacheFunc(t *testing.T) {
+	signer := newSigner(t, newP256(t))
+	req := dpop.Request{Method: http.MethodPost, URI: "https://issuer.example/token"}
+	raw, err := signer.Proof(req.Method, req.URI, dpop.ProofOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	verifier := dpop.Verifier{Now: clock, Replay: dpop.ReplayCacheFunc(nil)}
+	if proof, err := verifier.Verify(ctx, raw, req); err == nil || proof != nil {
+		t.Fatal("accepted proof with nil store")
+	}
+	store := dpop.NewMemoryReplayCache(1, clock)
+	offline := true
+	verifier.Replay = dpop.ReplayCacheFunc(func(got context.Context, id string, expiry time.Time) (bool, error) {
+		if got != ctx || id == "" || !expiry.Equal(fixedNow.Add(dpop.DefaultMaxAge+dpop.DefaultLeeway)) {
+			t.Fatal("unexpected replay store arguments")
+		}
+		if offline {
+			return false, context.DeadlineExceeded
+		}
+		return store.Seen(got, id, expiry)
+	})
+	if proof, err := verifier.Verify(ctx, raw, req); !errors.Is(err, context.DeadlineExceeded) || proof != nil {
+		t.Fatalf("store unavailable: %v", err)
+	}
+	offline = false
+	if _, err := verifier.Verify(ctx, raw, req); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifier.Verify(ctx, raw, req); !errors.Is(err, dpop.ErrReplay) {
+		t.Fatalf("duplicate: %v", err)
+	}
+}
