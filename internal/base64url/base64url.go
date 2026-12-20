@@ -18,8 +18,8 @@ func Encode(b []byte) string {
 // Empty input yields empty output. A CR or LF anywhere is an error.
 func Decode(s string) ([]byte, error) {
 	// The standard decoder silently skips these, so one value would have
-	// several valid strings.
-	if strings.ContainsAny(s, "\r\n") {
+	// several valid strings. IndexByte uses vectorized scans on amd64.
+	if strings.IndexByte(s, '\r') >= 0 || strings.IndexByte(s, '\n') >= 0 {
 		return nil, fmt.Errorf("base64url: line break in input")
 	}
 	b, err := enc.DecodeString(s)

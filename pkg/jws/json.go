@@ -5,7 +5,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/base64url"
@@ -388,9 +387,6 @@ func (s JSONSignature) encodedProtected() (string, error) {
 func decodeSegment(segment, what string) ([]byte, error) {
 	if segment == "" {
 		return []byte{}, nil
-	}
-	if strings.ContainsAny(segment, "=+/") {
-		return nil, fail(ErrFormat, "%s is not unpadded base64url", what)
 	}
 	decoded, err := base64url.Decode(segment)
 	if err != nil {
