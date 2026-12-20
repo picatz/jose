@@ -373,9 +373,14 @@ func (v *Verifier) verify(ctx context.Context, token string) (*jws.Signature, Cl
 		}
 	}
 
-	keys, err := v.Keys.Keys(ctx, kid)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %w", ErrKeysUnavailable, err)
+	// The loop below already checks kid. Scan fixed keys directly so a
+	// token without a kid need not copy the entire set before the first try.
+	keys, fixed := v.Keys.(Keys)
+	if !fixed {
+		keys, err = v.Keys.Keys(ctx, kid)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%w: %w", ErrKeysUnavailable, err)
+		}
 	}
 	verified, tried := false, 0
 	for _, key := range keys {
