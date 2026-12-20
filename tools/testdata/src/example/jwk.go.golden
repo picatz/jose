@@ -1,0 +1,17 @@
+package example
+
+import k "github.com/picatz/jose/pkg/jwk"
+
+type Key = k.Key
+
+func read(key Key) {
+	_ = Key{k.KeyType: "AKP"} // want "use k.KeyType"
+	_ = key[k.KeyID]          // want "use k.KeyID"
+	_ = key[k.Pub]            // want "use k.Pub"
+	_ = key["priv"]
+	_ = key["custom"]
+	_ = map[string]any{"kid": "one"}
+	k := 1
+	_ = k
+	_ = key["kid"]
+}
