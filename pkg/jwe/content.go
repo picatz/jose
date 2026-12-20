@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"slices"
 
 	"github.com/picatz/jose/pkg/jwa"
 )
@@ -72,7 +73,7 @@ func gcmCipher(keySize int) contentCipher {
 			}
 			sealed := gcm.Seal(nil, iv, plaintext, aad)
 			split := len(sealed) - gcm.Overhead()
-			return sealed[:split], sealed[split:], nil
+			return sealed[:split:split], sealed[split:], nil
 		},
 		open: func(key, iv, ciphertext, tag, aad []byte) ([]byte, error) {
 			gcm, err := aead(key)
@@ -81,11 +82,16 @@ func gcmCipher(keySize int) contentCipher {
 			}
 			sealed := make([]byte, 0, len(ciphertext)+len(tag))
 			sealed = append(append(sealed, ciphertext...), tag...)
-			plaintext, err := gcm.Open(nil, iv, sealed, aad)
+			// Open may overwrite its destination even on failure. Reuse only
+			// our private copy, leaving the message available for another try.
+			plaintext, err := gcm.Open(sealed[:0], iv, sealed, aad)
 			if err != nil {
 				return nil, errDecryption
 			}
-			return plaintext, nil
+			if len(plaintext) == 0 {
+				return nil, nil
+			}
+			return slices.Clip(plaintext), nil
 		},
 	}
 }

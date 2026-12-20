@@ -6,7 +6,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"strings"
+
 	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/base64url"
@@ -267,9 +267,6 @@ func decodeJSONSegment(segment, what string) ([]byte, error) {
 	if segment == "" {
 		return []byte{}, nil
 	}
-	if strings.ContainsAny(segment, "=+/") {
-		return nil, fmt.Errorf("%w: %s is not unpadded base64url", ErrMalformed, what)
-	}
 	decoded, err := base64url.Decode(segment)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s: %v", ErrMalformed, what, err)
@@ -379,7 +376,7 @@ func (d Decrypter) DecryptJSON(j *JSON) (plaintext []byte, recipient int, err er
 func (j *JSON) authenticatedData() string {
 	protected := j.encodedProtected()
 	if j.AAD != nil {
-		return protected + "." + encodeSegment(j.AAD)
+		return protected + "." + base64url.Encode(j.AAD)
 	}
 	return protected
 }
@@ -406,7 +403,7 @@ func (j *JSON) encodedProtected() string {
 	if err != nil {
 		return ""
 	}
-	return encodeSegment(protectedJSON)
+	return base64url.Encode(protectedJSON)
 }
 
 // EncryptJSON encrypts plaintext once and wraps the content key for every
@@ -479,7 +476,7 @@ func EncryptJSON(protected, unprotected header.Parameters, plaintext, aad []byte
 		if err != nil {
 			return nil, fmt.Errorf("jwe: encode protected header: %w", err)
 		}
-		j.protected = encodeSegment(protectedJSON)
+		j.protected = base64url.Encode(protectedJSON)
 	}
 	if j.IV, err = randomBytes(content.ivSize); err != nil {
 		return nil, err
@@ -499,9 +496,9 @@ func (j *JSON) wire() jsonWire {
 		wire.Unprotected = j.Unprotected
 	}
 	if j.AAD != nil {
-		wire.AAD = new(encodeSegment(j.AAD))
+		wire.AAD = new(base64url.Encode(j.AAD))
 	}
-	iv, ciphertext, tag := encodeSegment(j.IV), encodeSegment(j.Ciphertext), encodeSegment(j.Tag)
+	iv, ciphertext, tag := base64url.Encode(j.IV), base64url.Encode(j.Ciphertext), base64url.Encode(j.Tag)
 	wire.IV, wire.Ciphertext, wire.Tag = &iv, &ciphertext, &tag
 	return wire
 }
@@ -512,7 +509,7 @@ func (r Recipient) wire() jsonWireRecip {
 		entry.Header = r.Header
 	}
 	if len(r.EncryptedKey) > 0 {
-		key := encodeSegment(r.EncryptedKey)
+		key := base64url.Encode(r.EncryptedKey)
 		entry.EncryptedKey = &key
 	}
 	return entry
