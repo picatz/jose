@@ -96,3 +96,48 @@ func (t *Transport) accepts(r *http.Request) bool {
 	parsed, err := url.Parse("https://" + t.Host)
 	return err == nil && parsed.Host == t.Host && parsed.Hostname() != ""
 }
+
+// Transport returns an [http.RoundTripper] that uses c and drops the
+// rejected cache entry on a 401 Bearer invalid_token challenge (RFC 6750
+// §3.1). The caller receives the original response. The next request
+// refreshes the token. A late response cannot evict a newer entry.
+//
+// Host follows the exact HTTPS host rules of [Transport]. A nil base
+// selects [http.DefaultTransport].
+func (c *TokenCache) Transport(host string, base http.RoundTripper) http.RoundTripper {
+	return &cachedTransport{host: host, base: base, cache: c}
+}
+
+type cachedTransport struct {
+	host  string
+	base  http.RoundTripper
+	cache *TokenCache
+}
+
+func (t *cachedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	var used *refresh
+	tr := Transport{Host: t.host, Base: t.base, Token: func(ctx context.Context) (string, error) {
+		entry, err := t.cache.lookup(ctx)
+		if err != nil {
+			return "", err
+		}
+		used = entry
+		return entry.token, nil
+	}}
+	resp, err := tr.RoundTrip(r)
+	if err != nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		return resp, err
+	}
+	for _, field := range resp.Header.Values("WWW-Authenticate") {
+		if !httpauth.ChallengeError(field, "Bearer", "invalid_token") {
+			continue
+		}
+		t.cache.mu.Lock()
+		if t.cache.cached == used {
+			t.cache.cached = nil
+		}
+		t.cache.mu.Unlock()
+		break
+	}
+	return resp, nil
+}
