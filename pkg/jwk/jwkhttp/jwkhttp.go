@@ -38,6 +38,10 @@ const (
 )
 
 var (
+	// ErrURLChanged reports reuse of a key source for a different URL.
+	ErrURLChanged = errors.New("jwkhttp: key set URL changed after first use")
+	// ErrStale reports that the last successful set is too old to serve.
+	ErrStale = errors.New("jwkhttp: cached key set expired")
 	// ErrInsecureURL reports a JWK Set URL that is not https, or http to a
 	// host other than a loopback address.
 	ErrInsecureURL = errors.New("jwkhttp: URL must be https, or http to a loopback host")
@@ -147,13 +151,15 @@ func FetchSet(ctx context.Context, rawURL string, client *http.Client) (*jwk.Set
 // a "kid" the cached set lacks triggers one refetch, at most once per
 // RefetchInterval, so rotated keys are picked up quickly while a flood of
 // tokens with made-up kids cannot hammer the issuer. Concurrent callers
-// share one fetch. If a refresh fails, the last good set keeps being served
+// share one fetch. During rotation, callers waiting for the same new kid
+// share the result. Other lookups can still use the cache without waiting.
+// If a refresh fails, the last good set keeps being served
 // until it is MaxStale past its TTL. The fetched keys go through
 // [jwt.KeysFromSet], so a set holding private or symmetric keys is refused.
 //
 // The response is limited to 1 MiB, the URL must be https (or http to a
 // loopback host), and redirects are held to the same rule. A Keys must not
-// be copied after first use. The zero value of every field except URL
+// be copied or reconfigured after first use. The zero value of every field except URL
 // selects a safe default.
 type Keys struct {
 	// URL is the JWK Set location, configured by you and never taken from
@@ -176,16 +182,34 @@ type Keys struct {
 	MaxStale time.Duration
 
 	mu         sync.Mutex
-	checkedURL string // last URL that passed checkURL
+	checkedURL string // first URL that passed checkURL
 	keys       jwt.Keys
 	fetched    time.Time // last successful fetch
 	attempted  time.Time // last attempt, successful or not
 	lastErr    error
+	pendingKid string           // missing kid that triggered the current fetch
 	inflight   chan struct{}    // closed when the in-flight fetch finishes
 	now        func() time.Time // for tests
 }
 
 var _ jwt.KeySource = (*Keys)(nil)
+
+// CacheStatus describes a [Keys] cache without exposing key material.
+// Times are zero until the corresponding fetch has occurred.
+type CacheStatus struct {
+	LastAttempt time.Time // Start of the most recent fetch.
+	LastSuccess time.Time // Start of the most recent successful fetch.
+	LastError   error     // Result of the last completed fetch, nil on success.
+	Refreshing  bool      // A fetch is in progress.
+}
+
+// Status returns a snapshot without starting or waiting for a fetch.
+// LastError records refresh failures even while cached keys remain usable.
+func (k *Keys) Status() CacheStatus {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return CacheStatus{LastAttempt: k.attempted, LastSuccess: k.fetched, LastError: k.lastErr, Refreshing: k.inflight != nil}
+}
 
 func clamp(d, def, lo, hi time.Duration) time.Duration {
 	if d == 0 {
@@ -196,7 +220,9 @@ func clamp(d, def, lo, hi time.Duration) time.Duration {
 
 // Keys implements [jwt.KeySource]. It returns the keys whose "kid" matches
 // kid (or all keys when kid is empty), fetching or refreshing the set as
-// described on [Keys].
+// described on [Keys]. A caller can cancel its wait without canceling the
+// shared fetch. [ErrStale] reports an expired set outside the stale window.
+// The error also wraps the last refresh failure, if any.
 func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
 	ttl := clamp(k.TTL, DefaultTTL, MinTTL, MaxTTL)
 	interval := clamp(k.RefetchInterval, DefaultRefetchInterval, MinRefetchInterval, MaxRefetchInterval)
@@ -215,6 +241,9 @@ func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
 	// usable cached set return it, the rest wait (honouring their ctx).
 	waited := false
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("jwkhttp: key lookup: %w", err)
+		}
 		k.mu.Lock()
 		// Avoid parsing the configured URL on every cache hit. FetchSet
 		// still validates each request and redirect independently.
@@ -223,6 +252,10 @@ func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
 				k.mu.Unlock()
 				return nil, err
 			}
+			if k.checkedURL != "" {
+				k.mu.Unlock()
+				return nil, ErrURLChanged
+			}
 			k.checkedURL = k.URL
 		}
 		now := k.clock()
@@ -230,32 +263,24 @@ func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
 		age := now.Sub(k.fetched)
 		usable := have && age < ttl+maxStale
 		var wait chan struct{}
-		mine := false
 		if k.inflight != nil {
-			wait = k.inflight
-		} else if !waited {
-			var want bool
-			switch {
-			case !have || age >= ttl:
-				// Expired or never fetched, unless a recent attempt failed
-				// (or just succeeded and expired within the interval).
-				want = k.attempted.IsZero() || now.Sub(k.attempted) >= interval
-			case kid != "" && !k.hasKey(kid) && now.Sub(k.attempted) >= interval:
-				want = true
+			if !usable || kid != "" && kid == k.pendingKid {
+				wait = k.inflight
 			}
-			if want {
+		} else if !waited && (k.attempted.IsZero() || now.Sub(k.attempted) >= interval) {
+			missing := have && kid != "" && !k.hasKey(kid)
+			if !have || age >= ttl || missing {
 				wait = make(chan struct{})
-				mine = true
+				if missing {
+					k.pendingKid = kid
+				}
 				k.inflight = wait
 				k.attempted = now
 				go k.refresh(context.WithoutCancel(ctx), now, wait)
 			}
 		}
-		if wait != nil && (mine || !usable) {
+		if wait != nil {
 			k.mu.Unlock()
-			if err := ctx.Err(); err != nil {
-				return nil, fmt.Errorf("jwkhttp: waiting for key set: %w", err)
-			}
 			select {
 			case <-wait:
 				waited = true
@@ -274,7 +299,10 @@ func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
 			return nil, lastErr
 		}
 		if !usable {
-			return nil, fmt.Errorf("jwkhttp: key set is stale and could not be refreshed: %w", lastErr)
+			if lastErr == nil {
+				return nil, ErrStale
+			}
+			return nil, fmt.Errorf("%w: %w", ErrStale, lastErr)
 		}
 		return keys.Keys(ctx, kid)
 	}
@@ -308,6 +336,7 @@ func (k *Keys) refresh(ctx context.Context, now time.Time, done chan struct{}) {
 	} else {
 		k.lastErr = err
 	}
+	k.pendingKid = ""
 	k.inflight = nil
 	k.mu.Unlock()
 	close(done)

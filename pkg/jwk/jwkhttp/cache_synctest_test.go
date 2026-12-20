@@ -198,3 +198,67 @@ func TestKeysSlowRefetchDoesNotBlockCachedKid(t *testing.T) {
 		}
 	})
 }
+
+func TestConcurrentRotation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		release := make(chan struct{})
+		source := &jwkhttp.Keys{URL: "https://issuer.example/keys", Client: &http.Client{Transport: fetchFunc(func(r *http.Request) (*http.Response, error) {
+			if calls.Add(1) == 1 {
+				return keyResponse(), nil
+			}
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			}
+			const body = `{"keys":[{"kid":"two","kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}]}`
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})}}
+		canceled, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := source.Keys(canceled, "one"); !errors.Is(err, context.Canceled) || !source.Status().LastAttempt.IsZero() {
+			t.Fatal("canceled lookup started a fetch")
+		}
+		if _, err := source.Keys(t.Context(), "one"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(jwkhttp.DefaultRefetchInterval)
+		start := time.Now()
+		lookup := func(ctx context.Context) <-chan error {
+			result := make(chan error, 1)
+			go func() {
+				keys, err := source.Keys(ctx, "two")
+				if err == nil && (len(keys) != 1 || keys[0].ID != "two") {
+					err = errors.New("missing rotated key")
+				}
+				result <- err
+			}()
+			return result
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		first := lookup(ctx)
+		synctest.Wait()
+		second := lookup(t.Context())
+		synctest.Wait()
+		status := source.Status()
+		if !status.Refreshing || !status.LastAttempt.Equal(start) || len(second) != 0 {
+			t.Errorf("rotation status %+v, ready results %d", status, len(second))
+		}
+		stop()
+		if err := <-first; !errors.Is(err, context.Canceled) {
+			t.Errorf("first caller: %v", err)
+		}
+		close(release)
+		if err := <-second; err != nil {
+			t.Fatal(err)
+		}
+		if old, err := source.Keys(t.Context(), "one"); err != nil || len(old) != 0 {
+			t.Fatalf("retired key: %v, %v", old, err)
+		}
+		if calls.Load() != 2 || source.Status().Refreshing || !source.Status().LastSuccess.Equal(start) {
+			t.Fatalf("calls %d, status %+v", calls.Load(), source.Status())
+		}
+	})
+}

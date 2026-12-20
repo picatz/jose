@@ -42,8 +42,9 @@ func ExampleKeys() {
 	defer server.Close()
 
 	// Reuse one key source across requests to the same issuer.
+	source := &jwkhttp.Keys{URL: server.URL, MaxStale: -1}
 	verifier := jwt.Verifier{
-		Keys:       &jwkhttp.Keys{URL: server.URL},
+		Keys:       source,
 		Algorithms: []jwa.Algorithm{jwa.Ed25519},
 		Issuer:     "https://issuer.example",
 		Audience:   "https://api.example",
@@ -64,9 +65,13 @@ func ExampleKeys() {
 		}
 		fmt.Println(verified.Claims[jwt.Subject])
 	}
+	// A health check can inspect the last refresh without issuing a request.
+	status := source.Status()
+	fmt.Println("Last refresh succeeded:", !status.LastSuccess.IsZero() && status.LastError == nil)
 	fmt.Println("JWKS requests:", fetches.Load())
 	// Output:
 	// alice
 	// bob
+	// Last refresh succeeded: true
 	// JWKS requests: 1
 }
