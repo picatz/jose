@@ -506,7 +506,7 @@ func dateClaim(claims map[string]any, name string) (time.Time, bool, error) {
 		return time.Time{}, false, refuse(ErrClaims, "%q claim is not a number", name)
 	}
 	seconds, err := number.Float64()
-	if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds < 0 || seconds > 253402300799 {
+	if err != nil || !validNumericDate(seconds) {
 		return time.Time{}, false, refuse(ErrClaims, "%q claim is out of range", name)
 	}
 	whole, fraction := math.Modf(seconds)

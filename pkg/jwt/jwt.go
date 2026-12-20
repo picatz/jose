@@ -7,7 +7,6 @@ import (
 	"maps"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/base64url"
 	"github.com/picatz/jose/internal/compact"
@@ -182,18 +181,6 @@ func (t *Token) String() string {
 	return t.raw
 }
 
-// Parse decodes a compact JWT without verifying it.
-//
-// # Warning
-//
-// Parse checks the token's structure only: it verifies neither the signature
-// nor any claim, so nothing in the returned token is trustworthy, and it
-// accepts alg "none". Use a [Verifier] to verify a token. Errors wrap
-// [ErrInvalidToken] and [ErrFormat].
-func Parse(token string) (*Token, error) {
-	return parseString(token)
-}
-
 // sign signs the token's current Header and Claims with key through the
 // shared JWS implementation, and caches the compact serialization.
 func (t *Token) sign(key any) error {
@@ -217,10 +204,16 @@ func (t *Token) sign(key any) error {
 	return nil
 }
 
-// parseString decodes a JWT string without verifying it.
-func parseString(input string) (*Token, error) {
-	// First, we split our input into three parts, separated by dots.
-	// This also validates the JWT structure per RFC 7519 Section 7.2
+// Parse decodes a compact JWT without verifying it. The header and
+// claims set must each be a JSON object (RFC 7519 §7.2).
+//
+// # Warning
+//
+// Parse checks the token's structure only: it verifies neither the signature
+// nor any claim, so nothing in the returned token is trustworthy, and it
+// accepts alg "none". Use a [Verifier] to verify a token. Errors wrap
+// [ErrInvalidToken] and [ErrFormat].
+func Parse(input string) (*Token, error) {
 	var parts [3]string
 	if input == "" {
 		return nil, malformed("token is empty")
@@ -229,25 +222,9 @@ func parseString(input string) (*Token, error) {
 		return nil, malformed("expected 2 dots, got %d", strings.Count(input, "."))
 	}
 
-	// Next, we decode the header base64 content.
-	b, err := base64url.Decode(parts[0])
+	h, err := decodeObject[header.Parameters](parts[0], "JOSE header")
 	if err != nil {
-		return nil, malformed("failed to decode JOSE header base64: %w", err)
-	}
-
-	// RFC 7519 Section 7.2 Step 4: Verify UTF-8 encoded completely valid JSON
-	if len(b) == 0 {
-		return nil, malformed("failed to decode JOSE header JSON: header cannot be empty")
-	}
-	if !utf8.Valid(b) {
-		return nil, malformed("header is not valid UTF-8")
-	}
-
-	// Decode the header JSON, refusing duplicate names (RFC 7515 §4).
-	h := header.Parameters{}
-	err = strictjson.Unmarshal(b, &h)
-	if err != nil {
-		return nil, malformed("failed to decode JOSE header JSON: %w", err)
+		return nil, err
 	}
 
 	// "alg" must be a JSON string; it is never coerced.
@@ -259,154 +236,36 @@ func parseString(input string) (*Token, error) {
 		h[header.Algorithm] = jwa.Algorithm(alg)
 	}
 
-	// Next, we decode the claims base64 content.
-	b, err = base64url.Decode(parts[1])
+	claims, err := decodeObject[ClaimsSet](parts[1], "claims")
 	if err != nil {
-		return nil, malformed("failed to decode claims base64: %w", err)
+		return nil, err
+	}
+	if err := claims.normalize(); err != nil {
+		return nil, err
 	}
 
-	// RFC 7519 Section 7.2 Step 10: Verify UTF-8 encoded completely valid JSON
-	if len(b) == 0 {
-		return nil, malformed("failed to decode claims JSON: claims cannot be empty")
-	}
-
-	// RFC 7519 Section 7.2 Step 10: Verify UTF-8 encoded completely valid JSON
-	if !utf8.Valid(b) {
-		return nil, malformed("claims are not valid UTF-8")
-	}
-
-	// Decode the claims JSON, refusing duplicate names (RFC 7519 §4).
-	claims := ClaimsSet{}
-	err = strictjson.Unmarshal(b, &claims)
+	signature, err := base64url.Decode(parts[2])
 	if err != nil {
-		return nil, malformed("failed to decode claims JSON: %w", err)
+		return nil, malformed("failed to decode signature base64: %w", err)
 	}
+	return &Token{Header: h, Claims: claims, Signature: signature, raw: input}, nil
+}
 
-	// Ensure we're using the correct types for registered claims per RFC 7519.
-	// Handle potential precision loss and edge cases in numeric conversions.
-	{
-		// Process IssuedAt claim
-		if issuedAt, ok := claims[IssuedAt]; ok {
-			switch v := issuedAt.(type) {
-			case int64: // Already correct type
-			case float64: // Common from JSON unmarshaling
-				// Check for potential precision loss or invalid values
-				if v != v { // NaN check
-					return nil, malformed("invalid NaN value for %q claim", IssuedAt)
-				}
-				if v < 0 || v > 253402300799 { // Unix timestamp bounds (year 9999)
-					return nil, malformed("invalid timestamp value %v for %q claim", v, IssuedAt)
-				}
-				claims[IssuedAt] = int64(v)
-			case int: // Handle int type
-				claims[IssuedAt] = int64(v)
-			default:
-				return nil, malformed("invalid type %T used for %q", v, IssuedAt)
-			}
-		}
-
-		// Process ExpirationTime claim
-		if expirationTime, ok := claims[ExpirationTime]; ok {
-			switch v := expirationTime.(type) {
-			case int64: // Already correct type
-			case float64: // Common from JSON unmarshaling
-				if v != v { // NaN check
-					return nil, malformed("invalid NaN value for %q claim", ExpirationTime)
-				}
-				if v < 0 || v > 253402300799 { // Unix timestamp bounds
-					return nil, malformed("invalid timestamp value %v for %q claim", v, ExpirationTime)
-				}
-				claims[ExpirationTime] = int64(v)
-			case int: // Handle int type
-				claims[ExpirationTime] = int64(v)
-			default:
-				return nil, malformed("invalid type %T used for %q", v, ExpirationTime)
-			}
-		}
-
-		// Process NotBefore claim
-		if notBefore, ok := claims[NotBefore]; ok {
-			switch v := notBefore.(type) {
-			case int64: // Already correct type
-			case float64: // Common from JSON unmarshaling
-				if v != v { // NaN check
-					return nil, malformed("invalid NaN value for %q claim", NotBefore)
-				}
-				if v < 0 || v > 253402300799 { // Unix timestamp bounds
-					return nil, malformed("invalid timestamp value %v for %q claim", v, NotBefore)
-				}
-				claims[NotBefore] = int64(v)
-			case int: // Handle int type
-				claims[NotBefore] = int64(v)
-			default:
-				return nil, malformed("invalid type %T used for %q", v, NotBefore)
-			}
-		}
-
-		// Process string claims (iss, sub, jti) for proper validation
-		for _, claimName := range []string{Issuer, Subject, ID} {
-			if claimValue, ok := claims[claimName]; ok {
-				switch v := claimValue.(type) {
-				case string:
-					// Only validate issuer cannot be empty (critical for security)
-					if claimName == Issuer && v == "" {
-						return nil, malformed("issuer claim cannot be empty string")
-					}
-				default:
-					return nil, malformed("invalid type %T used for %q claim", v, claimName)
-				}
-			}
-		}
-
-		// Process Audience claim which can be string or array of strings
-		if audience, ok := claims[Audience]; ok {
-			switch v := audience.(type) {
-			case string:
-				// Allow empty strings in parsing, validate during verification if needed
-			case []any:
-				// Convert []any to []string if all elements are strings
-				stringArray := make([]string, len(v))
-				for i, elem := range v {
-					if str, ok := elem.(string); ok {
-						stringArray[i] = str
-					} else {
-						return nil, malformed("invalid audience element type %T at index %d", elem, i)
-					}
-				}
-				claims[Audience] = stringArray
-			case []string:
-				// Accept existing string array as-is
-			default:
-				return nil, malformed("invalid type %T used for %q claim", v, Audience)
-			}
-		}
+// Both JWT segments must decode to JSON objects. JSON null would otherwise
+// unmarshal into a nil map without reporting an error.
+func decodeObject[T ~map[string]any](segment, name string) (T, error) {
+	data, err := base64url.Decode(segment)
+	if err != nil {
+		return nil, malformed("failed to decode %s base64: %w", name, err)
 	}
-
-	// Lastly, we decode the signature base64 content.
-	// For "none" algorithm, the signature part may be empty
-	var sigBytes []byte
-	if parts[2] != "" {
-		sigBytes, err = base64url.Decode(parts[2])
-		if err != nil {
-			return nil, malformed("failed to decode signature base64: %w", err)
-		}
-	} else {
-		// Empty signature is allowed for "none" algorithm
-		sigBytes = []byte{}
+	var obj T
+	if err := strictjson.Unmarshal(data, &obj); err != nil {
+		return nil, malformed("failed to decode %s JSON: %w", name, err)
 	}
-
-	// Create a new token object, with the header and raw input string.
-	//
-	// We've deferred allocating this object until now, because we
-	// didn't want to allocate it if we were going to return an error.
-	token := &Token{
-		Header:    h,
-		Claims:    claims,
-		Signature: sigBytes,
-		raw:       input,
+	if obj == nil {
+		return nil, malformed("failed to decode %s JSON: expected an object", name)
 	}
-
-	return token, nil
+	return obj, nil
 }
 
 type contextKey struct{}

@@ -701,26 +701,28 @@ func FuzzParse(f *testing.F) {
 	f.Add("eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6ImthdGFyYXMifQ.U3ChCsJwStNnEdE_wgkh5elQHIKPYfdi4BZoy8CWQNAaFymND_-6fwghDC4bQRrcotXjD6WZDaSrJ_W7uVoBBQ")
 	f.Add("eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJmb28iOiJiYXIifQ.FhkiHkoESI_cG3NPigFrxEk9Z60_oXrOT2vGm9Pn6RDgYNovYORQmmA0zs1AoAOf09ly2Nx2YAg6ABqAYga1AcMFkJljwxTT5fYphTuqpWdy4BELeSYJx5Ty2gmr8e7RonuUztrdD5WfPqLKMm1Ozp_T6zALpRmwTIW0QPnaBXaQD90FplAg46Iy1UlDKr-Eupy0i5SLch5Q-p2ZpaL_5fnTIUDlxC3pWhJTyx_71qDI-mAA_5lE_VdroOeflG56sSmDxopPEG3bFlSu1eowyBfxtu0_CuVd-M42RU75Zc4Gsj6uV77MBtbMrf4_7M_NUTSgoIF3fRqxrj0NzihIBg")
 
+	f.Add(rawToken(f, "null", "{}", nil))
+	f.Add(rawToken(f, "{}", "null", nil))
 	f.Fuzz(func(t *testing.T, data string) {
-		_, err := jwt.Parse(data)
+		token, err := jwt.Parse(data)
 		if err != nil {
-			t.Skip()
+			if token != nil || !errors.Is(err, jwt.ErrFormat) || !errors.Is(err, jwt.ErrInvalidToken) {
+				t.Fatalf("unexpected parse result: %v, %v", token, err)
+			}
+			return
+		}
+		if token == nil || token.Header == nil || token.Claims == nil || token.String() != data {
+			t.Fatal("missing JWT object or changed serialization")
 		}
 	})
 }
 
-var parseResult *jwt.Token
-
 func BenchmarkParse(b *testing.B) {
 	s := "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9.eyJmb28iOiJiYXIifQ.feG39E-bn8HXAKhzDZq7yEAPWYDhZlwTn3sePJnU9VrGMmwdXAIEyoOnrjreYlVM_Z4N13eK9-TmMTWyfKJtHQ"
 
-	var err error
-
-	b.ResetTimer()
-
-	for i := 0; i < b.N; i++ {
-		parseResult, err = jwt.Parse(s)
-		if err != nil {
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := jwt.Parse(s); err != nil {
 			b.Fatalf("jwt.Parse() error = %v", err)
 		}
 	}
