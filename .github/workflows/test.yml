@@ -57,7 +57,7 @@ jobs:
           go mod tidy -diff
           go vet ./...
           go test -race ./...
-          go test -race -run '^$' -bench '^BenchmarkJWT$/././Parallel' -benchtime=16x -cpu=4
+          go test -race -run '^$' -bench '.' -benchtime=16x -cpu=4
       - name: Test optional JOSE analyzers
         if: matrix.go == 'stable'
         working-directory: tools
@@ -161,5 +161,34 @@ jobs:
             echo '### JWT performance'
             echo '```'
             cat "$RUNNER_TEMP/report"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  comparison:
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Compare JOSE workloads
+        shell: bash
+        run: |
+          bash benchmarks/report.sh | tee "$RUNNER_TEMP/comparison"
+          {
+            echo "### JOSE benchmarks ($RUNNER_ARCH)"
+            echo '```'
+            cat "$RUNNER_TEMP/comparison"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

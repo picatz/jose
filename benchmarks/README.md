@@ -32,3 +32,28 @@ and your checkout. It alternates their execution order for ten samples
 each. The daily and manual Test workflows compare HEAD with its first
 parent and publish benchstat results in the run summary. Shared runner
 timings are advisory. Confirm changes on a quiet machine.
+
+## Additional workloads
+
+- Ed25519 keys use the shared EdDSA identifier for four-library interop.
+  Fully specified Ed25519 and ML-DSA-44, -65 and -87 run separately with
+  picatz/jose. Compare only matching wire algorithms.
+- BenchmarkJWE compares compact direct A256GCM with go-jose for 256-byte
+  and 4 KiB messages. Both decrypt the same input, including parsing.
+- BenchmarkCachedJWKS compares parallel ES256 verification with jwx over
+  eight rotating key IDs. Each HTTP cache is warmed before timing. Any
+  fetch during the measurement fails the benchmark.
+
+Run the HS256 scaling check separately to compare aggregate throughput
+as the number of logical CPUs changes.
+
+```sh
+go test -run '^$' -bench 'BenchmarkJWT/alg=HS256/./Parallel' -benchmem -cpu 1,2,4 -count 6
+go test -run '^$' -bench 'Benchmark(JWE|CachedJWKS)$' -benchmem -cpu 4 -count 6
+```
+
+Run `bash benchmarks/report.sh` from the repository root for six samples
+of each workload. Manually running the Test workflow publishes the same
+report on native Linux amd64 and arm64 runners. Compare libraries within
+each runner. Hosted CPU availability varies. The parallel numbers are
+aggregate time per operation, so lower is better even at higher CPU counts.
