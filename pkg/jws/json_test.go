@@ -497,3 +497,24 @@ func TestJSONSigningInput(t *testing.T) {
 		t.Fatalf("changed alg: %v", err)
 	}
 }
+
+func TestConcurrentJSONVerify(t *testing.T) {
+	key := make([]byte, 32)
+	rand.Read(key)
+	signer := func(k []byte, id string) jws.JSONSigner {
+		return jws.JSONSigner{Protected: jws.Header{header.Algorithm: jwa.HS256, header.KeyID: id}, Key: k}
+	}
+	// Vary the protected segment length across attempts in both directions.
+	signed, err := jws.SignJSON([]byte("payload"), signer(make([]byte, 32), "a"), signer(make([]byte, 32), strings.Repeat("b", 256)), signer(key, "c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 8 {
+		t.Run("verify", func(t *testing.T) {
+			t.Parallel()
+			if got, err := signed.Verify(key, jwa.HS256); err != nil || got != 2 {
+				t.Fatalf("Verify = %d, %v", got, err)
+			}
+		})
+	}
+}
