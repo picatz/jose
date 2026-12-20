@@ -273,3 +273,32 @@ func mustEncode(t *testing.T, b []byte) string {
 	t.Helper()
 	return base64url.Encode(b)
 }
+
+// clearingSigner clears its input after signing it. The signature's
+// serialized form must remain independent of the signer's scratch space.
+type clearingSigner struct{ crypto.Signer }
+
+func (s clearingSigner) Sign(r io.Reader, msg []byte, opts crypto.SignerOpts) ([]byte, error) {
+	defer clear(msg)
+	return s.Signer.Sign(r, msg, opts)
+}
+
+func TestSignerInputOwnership(t *testing.T) {
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, alg := range []jwa.Algorithm{jwa.EdDSA, jwa.Ed25519} {
+		sig, err := jws.New(jws.Header{header.Algorithm: alg}, []byte("message"), clearingSigner{private})
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := jws.Parse(sig.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := parsed.Verify(public); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

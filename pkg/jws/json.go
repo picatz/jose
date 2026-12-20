@@ -87,7 +87,7 @@ func SignJSON(payload []byte, signers ...JSONSigner) (*JSON, error) {
 	if len(signers) == 0 {
 		return nil, fail(ErrFormat, "SignJSON needs at least one signer")
 	}
-	encodedPayload := base64url.Encode(payload)
+	encodedPayload := base64url.AppendEncode(nil, payload)
 	signed := &JSON{Payload: payload}
 	for index, signer := range signers {
 		if err := checkJSONHeaders(signer.Protected, signer.Unprotected); err != nil {
@@ -109,7 +109,7 @@ func SignJSON(payload []byte, signers ...JSONSigner) (*JSON, error) {
 			Unprotected: signer.Unprotected,
 			protected:   base64url.Encode(protectedJSON),
 		}
-		signature, err := new(Signature).signInput(alg, signer.Key, entry.protected+"."+encodedPayload)
+		signature, err := new(Signature).signInput(alg, signer.Key, joinInput(nil, entry.protected, encodedPayload))
 		if err != nil {
 			return nil, context(err, fmt.Sprintf("signer %d", index))
 		}
@@ -269,7 +269,10 @@ func (j *JSON) Verify(key any, allowed ...jwa.Algorithm) (int, error) {
 	if key == nil {
 		return -1, fail(ErrAlgorithm, "Verify needs a key")
 	}
-	payload := base64url.Encode(j.Payload)
+	// The payload is common to all signatures. Reuse scratch space only
+	// within this call, so concurrent verifications remain independent.
+	payload := base64url.AppendEncode(nil, j.Payload)
+	var input []byte
 	for index, signature := range j.Signatures {
 		protected, err := signature.encodedProtected()
 		if err != nil {
@@ -280,7 +283,8 @@ func (j *JSON) Verify(key any, allowed ...jwa.Algorithm) (int, error) {
 			continue
 		}
 		sig := Signature{Signature: signature.Signature}
-		if sig.verifyInput(alg, key, protected+"."+payload) == nil {
+		input = joinInput(input, protected, payload)
+		if sig.verifyInput(alg, key, input) == nil {
 			return index, nil
 		}
 	}

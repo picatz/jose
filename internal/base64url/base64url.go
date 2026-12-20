@@ -28,3 +28,9 @@ func Decode(s string) ([]byte, error) {
 	}
 	return b, nil
 }
+
+// EncodedLen returns the size of the unpadded encoding of n bytes.
+func EncodedLen(n int) int { return enc.EncodedLen(n) }
+
+// AppendEncode appends the unpadded encoding of src to dst.
+func AppendEncode(dst, src []byte) []byte { return enc.AppendEncode(dst, src) }
