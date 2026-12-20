@@ -130,6 +130,11 @@ For HTTP servers, [`jwthttp.RequireBearer`](pkg/jwt/jwthttp/handler_test.go)
 passes verified claims directly to a handler. It rejects tokens carrying `cnf`.
 Check resource permissions in the handler.
 
+On the client, [`jwthttp.Transport`](pkg/jwt/jwthttp/transport_test.go) calls
+your access token source only for an exact HTTPS host, including its port.
+Use a dedicated client for that service and a separate one for token refresh.
+A 401 is returned to the caller without replaying the request.
+
 ## Post-quantum signatures
 
 See the [runnable JWT example](pkg/jwt/example_mldsa_test.go) for Go 1.27
