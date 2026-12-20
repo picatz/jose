@@ -1,5 +1,6 @@
 """Run separately linked verification apps in Chromium workers and Node WASI."""
 import argparse
+import errno
 import gzip
 import json
 import os
@@ -7,6 +8,7 @@ import subprocess
 import tempfile
 import time
 from collections import Counter
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -25,6 +27,23 @@ for (const job of await (await fetch('jobs')).json()) {
 }
 await fetch('results', {method:'POST', body:JSON.stringify(results)});
 </script>"""
+
+
+@contextmanager
+def browser_profile():
+    # Chromium helpers can finish writing after the parent has exited.
+    profile = tempfile.TemporaryDirectory()
+    try:
+        yield profile.name
+    finally:
+        for attempt in range(6):
+            try:
+                profile.cleanup()
+                break
+            except OSError as err:
+                if err.errno != errno.ENOTEMPTY or attempt == 5:
+                    raise
+                time.sleep(0.1 * (attempt + 1))
 
 
 def browser(directory, fixtures, jobs):
@@ -62,7 +81,7 @@ def browser(directory, fixtures, jobs):
         def log_message(self, *args):
             pass
 
-    with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, tempfile.TemporaryDirectory() as profile:
+    with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, browser_profile() as profile:
         server.timeout = 1
         server.results = None
         url = f'http://127.0.0.1:{server.server_port}/'
