@@ -1,7 +1,6 @@
 package jws
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 	"reflect"
@@ -35,10 +34,6 @@ type JSON struct {
 
 	// Signatures are the signatures over Payload, in order.
 	Signatures []JSONSignature
-
-	// payload is the base64url encoding of Payload as received, so
-	// verification covers the exact bytes another implementation signed.
-	payload string
 }
 
 // JSONSignature is one signature of a [JSON] JWS.
@@ -92,8 +87,8 @@ func SignJSON(payload []byte, signers ...JSONSigner) (*JSON, error) {
 	if len(signers) == 0 {
 		return nil, fail(ErrFormat, "SignJSON needs at least one signer")
 	}
-	encodedPayload := encodeSegment(payload)
-	signed := &JSON{Payload: payload, payload: encodedPayload}
+	encodedPayload := base64url.Encode(payload)
+	signed := &JSON{Payload: payload}
 	for index, signer := range signers {
 		if err := checkJSONHeaders(signer.Protected, signer.Unprotected); err != nil {
 			return nil, context(err, fmt.Sprintf("signer %d", index))
@@ -112,7 +107,7 @@ func SignJSON(payload []byte, signers ...JSONSigner) (*JSON, error) {
 		entry := JSONSignature{
 			Protected:   signer.Protected,
 			Unprotected: signer.Unprotected,
-			protected:   encodeSegment(protectedJSON),
+			protected:   base64url.Encode(protectedJSON),
 		}
 		signature, err := new(Signature).signInput(alg, signer.Key, entry.protected+"."+encodedPayload)
 		if err != nil {
@@ -122,19 +117,6 @@ func SignJSON(payload []byte, signers ...JSONSigner) (*JSON, error) {
 		signed.Signatures = append(signed.Signatures, entry)
 	}
 	return signed, nil
-}
-
-// compact returns the signature as a compact [Signature] over the exact
-// encoded protected header and payload, so Verify reuses the compact code
-// path. The alg it verifies with comes from the signature's whole JOSE
-// Header.
-func (s JSONSignature) compact(encodedPayload string, payload []byte) *Signature {
-	return &Signature{
-		Header:    s.Header(),
-		Payload:   payload,
-		Signature: s.Signature,
-		raw:       s.protected + "." + encodedPayload + "." + encodeSegment(s.Signature),
-	}
 }
 
 // jsonWire is the JSON Serialization in either syntax.
@@ -194,7 +176,7 @@ func ParseJSON(data []byte) (*JSON, error) {
 	if err != nil {
 		return nil, err
 	}
-	parsed := &JSON{Payload: payload, payload: *wire.Payload}
+	parsed := &JSON{Payload: payload}
 	for index, entry := range wire.Signatures {
 		signature, err := parseJSONSignature(entry)
 		if err != nil {
@@ -287,18 +269,18 @@ func (j *JSON) Verify(key any, allowed ...jwa.Algorithm) (int, error) {
 	if key == nil {
 		return -1, fail(ErrAlgorithm, "Verify needs a key")
 	}
-	payload := j.encodedPayload()
+	payload := base64url.Encode(j.Payload)
 	for index, signature := range j.Signatures {
 		protected, err := signature.encodedProtected()
 		if err != nil {
 			continue
 		}
-		signature.protected = protected
 		alg, err := signature.Header().Algorithm()
 		if err != nil || alg == jwa.None || (len(allowed) > 0 && !slices.Contains(allowed, alg)) {
 			continue
 		}
-		if signature.compact(payload, j.Payload).Verify(key) == nil {
+		sig := Signature{Signature: signature.Signature}
+		if sig.verifyInput(alg, key, protected+"."+payload) == nil {
 			return index, nil
 		}
 	}
@@ -312,7 +294,7 @@ func (j *JSON) General() ([]byte, error) {
 	if len(j.Signatures) == 0 {
 		return nil, fail(ErrFormat, "no signatures to serialize")
 	}
-	payload := j.encodedPayload()
+	payload := base64url.Encode(j.Payload)
 	wire := jsonWire{Payload: &payload}
 	for _, signature := range j.Signatures {
 		entry, err := signature.wire()
@@ -336,7 +318,7 @@ func (j *JSON) Flattened() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	payload := j.encodedPayload()
+	payload := base64url.Encode(j.Payload)
 	return strictjson.Marshal(jsonWire{Payload: &payload, Protected: entry.Protected, Header: entry.Header, Signature: entry.Signature})
 }
 
@@ -358,7 +340,7 @@ func (j *JSON) Compact(index int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return *entry.Protected + "." + j.encodedPayload() + "." + *entry.Signature, nil
+	return *entry.Protected + "." + base64url.Encode(j.Payload) + "." + *entry.Signature, nil
 }
 
 func (s JSONSignature) wire() (jsonWireSig, error) {
@@ -373,7 +355,7 @@ func (s JSONSignature) wire() (jsonWireSig, error) {
 	if len(s.Unprotected) > 0 {
 		entry.Header = s.Unprotected
 	}
-	signature := encodeSegment(s.Signature)
+	signature := base64url.Encode(s.Signature)
 	entry.Signature = &signature
 	return entry, nil
 }
@@ -396,27 +378,7 @@ func (s JSONSignature) encodedProtected() (string, error) {
 	if err != nil {
 		return "", fail(ErrFormat, "marshal protected header: %w", err)
 	}
-	return encodeSegment(protectedJSON), nil
-}
-
-// encodedPayload returns the payload's encoding as received while Payload
-// still holds those bytes, else a fresh encoding of Payload.
-func (j *JSON) encodedPayload() string {
-	if j.payload != "" {
-		if decoded, err := base64url.Decode(j.payload); err == nil && bytes.Equal(decoded, j.Payload) {
-			return j.payload
-		}
-	}
-	return encodeSegment(j.Payload)
-}
-
-// encodeSegment base64url-encodes b; empty input encodes as "".
-func encodeSegment(b []byte) string {
-	if len(b) == 0 {
-		return ""
-	}
-	encoded := base64url.Encode(b)
-	return encoded
+	return base64url.Encode(protectedJSON), nil
 }
 
 func decodeSegment(segment, what string) ([]byte, error) {

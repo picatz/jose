@@ -74,11 +74,7 @@ func ParseDetached(input string, payload []byte) (*Signature, error) {
 	if !unencoded {
 		// An encoded payload rebuilds the attached form, so Parse applies
 		// every check it applies to any other compact JWS.
-		encodedPayload := ""
-		if len(payload) > 0 {
-			encodedPayload = base64url.Encode(payload)
-		}
-		return Parse(encodedHeader + "." + encodedPayload + "." + signature)
+		return Parse(encodedHeader + "." + base64url.Encode(payload) + "." + signature)
 	}
 
 	if _, err := h.Algorithm(); err != nil {
@@ -120,10 +116,10 @@ func (t *Signature) Detached() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	first := strings.IndexByte(compact, '.')
-	last := strings.LastIndexByte(compact, '.')
-	if first < 0 || last == first {
+	protected, rest, _ := strings.Cut(compact, ".")
+	_, signature, ok := strings.CutLast(rest, ".")
+	if !ok {
 		return "", fail(ErrFormat, "invalid compact JWS")
 	}
-	return compact[:first] + "." + compact[last:], nil
+	return protected + ".." + signature, nil
 }
