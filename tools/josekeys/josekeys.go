@@ -12,7 +12,7 @@ import (
 // Analyzer recognizes explicit JOSE map types and preserves import aliases.
 var Analyzer = &analysis.Analyzer{
 	Name: "josekeys",
-	Doc:  "use named JOSE constants for registered claim and header keys",
+	Doc:  "use named JOSE constants for claims, headers and JWK members",
 	Run:  run,
 }
 
@@ -24,6 +24,11 @@ var names = map[string]map[string]string{
 	prefix + "jwt.ClaimsSet": {
 		"iss": "Issuer", "sub": "Subject", "aud": "Audience", "exp": "ExpirationTime",
 		"nbf": "NotBefore", "iat": "IssuedAt", "jti": "ID",
+	},
+	prefix + "jwk.Key": {
+		"kty": "KeyType", "use": "PublicKeyUse", "key_ops": "KeyOperations", "alg": "Algorithm", "kid": "KeyID",
+		"crv": "Curve", "x": "X", "y": "Y", "n": "N", "e": "E", "k": "K", "d": "D", "pub": "Pub", "priv": "Priv",
+		"x5u": "X509URL", "x5c": "X509CertificateChain", "x5t": "X509CertificateSHA1Thumbprint", "x5t#S256": "X509CertificateSHA256Thumbprint",
 	},
 	prefix + "header.Parameters": {
 		"alg": "Algorithm", "kid": "KeyID", "typ": "Type", "cty": "ContentType",

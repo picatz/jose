@@ -35,7 +35,7 @@ if !ok || sub == "" {
 }
 ```
 
-The check covers direct lookups on `jwt.ClaimsSet` and `header.Parameters`,
+The check covers direct lookups on `jwt.ClaimsSet`, `header.Parameters` and `jwk.Key`,
 including aliases. It skips two-value assertions, type switches and generated
 code. It does not follow values through assignments or decide whether a claim
 is required. There is no automatic fix for this diagnostic.
@@ -43,7 +43,7 @@ is required. There is no automatic fix for this diagnostic.
 ## josekeys
 
 The analyzer suggests named constants for selected string keys in
-jwt.ClaimsSet and header.Parameters literals and index expressions.
+`jwt.ClaimsSet`, `header.Parameters` and `jwk.Key` literals and index expressions.
 For example, it changes claims["iss"] to claims[jwt.Issuer] when the
 imported package defines that exact string as an untyped constant.
 It respects import aliases and skips generated files, shadowed imports,

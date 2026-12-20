@@ -2,6 +2,7 @@ package assertions
 
 import (
 	"github.com/picatz/jose/pkg/header"
+	"github.com/picatz/jose/pkg/jwk"
 	tok "github.com/picatz/jose/pkg/jwt"
 )
 
@@ -23,4 +24,12 @@ func check(c Claims, h header.Parameters, name string, other Other) {
 	}
 	_ = other[name].(string)
 	_ = map[string]any{}[name].(string)
+}
+
+func readKey(key jwk.Key) {
+	_ = key[jwk.KeyID].(string) // want "single-value assertion on Key"
+	_, _ = key[jwk.KeyID].(string)
+	switch key[jwk.KeyType].(type) {
+	case string:
+	}
 }
