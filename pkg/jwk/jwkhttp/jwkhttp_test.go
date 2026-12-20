@@ -382,3 +382,46 @@ func TestCachedKeysCheckURL(t *testing.T) {
 		t.Fatalf("got %d requests, want 1", hits)
 	}
 }
+
+func TestCacheURLBinding(t *testing.T) {
+	a, b := newJWKSServer(t, "same"), newJWKSServer(t, "same")
+	source, _ := newKeys(a)
+	if _, err := source.Keys(t.Context(), "same"); err != nil {
+		t.Fatal(err)
+	}
+	source.URL = b.URL
+	if keys, err := source.Keys(t.Context(), "same"); len(keys) != 0 || !errors.Is(err, ErrURLChanged) || b.hits.Load() != 0 {
+		t.Fatalf("changed issuer: %v, %v", keys, err)
+	}
+}
+
+func TestCacheStatusAndStaleErrors(t *testing.T) {
+	s := newJWKSServer(t, "a")
+	source, c := newKeys(s)
+	source.TTL, source.MaxStale, source.RefetchInterval = MinTTL, -1, 2*MinTTL
+	if _, err := source.Keys(t.Context(), "a"); err != nil {
+		t.Fatal(err)
+	}
+	first := source.Status()
+	c.advance(MinTTL)
+	if keys, err := source.Keys(t.Context(), "a"); len(keys) != 0 || !errors.Is(err, ErrStale) || errors.Is(err, ErrFetch) {
+		t.Fatalf("throttled: %v, %v", keys, err)
+	}
+	s.set("", http.StatusServiceUnavailable)
+	c.advance(MinTTL)
+	if keys, err := source.Keys(t.Context(), "a"); len(keys) != 0 || !errors.Is(err, ErrStale) || !errors.Is(err, ErrFetch) {
+		t.Fatalf("offline: %v, %v", keys, err)
+	}
+	status := source.Status()
+	if !errors.Is(status.LastError, ErrFetch) || !status.LastSuccess.Equal(first.LastSuccess) || !status.LastAttempt.Equal(c.now()) {
+		t.Fatalf("offline: %+v", status)
+	}
+	s.setKeys(t, "b")
+	c.advance(2 * MinTTL)
+	if keys, err := source.Keys(t.Context(), "b"); err != nil || len(keys) != 1 {
+		t.Fatalf("recovery: %v, %v", keys, err)
+	}
+	if status := source.Status(); status.LastError != nil || !status.LastSuccess.Equal(c.now()) {
+		t.Fatalf("recovered: %+v", status)
+	}
+}

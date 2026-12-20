@@ -5,6 +5,11 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- `jwkhttp.Keys.Status` reports refresh progress and failures. Concurrent
+  lookups for the same rotating key ID share the refresh result. Changing
+  a key source to a different valid URL returns `jwkhttp.ErrURLChanged`.
+  Expired sets outside the stale window report `jwkhttp.ErrStale`.
+
 - `jwt.KeySourceFunc` and `dpop.ReplayCacheFunc` adapt application functions
   to the verification interfaces. A nil function returns an error.
 
