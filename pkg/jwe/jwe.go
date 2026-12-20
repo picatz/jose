@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/base64url"
+	"github.com/picatz/jose/internal/compact"
 	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
@@ -120,10 +121,10 @@ func encodeSegment(b []byte) string {
 // that is not canonical unpadded base64url.
 //
 // https://www.rfc-editor.org/rfc/rfc7516.html#section-5.2 (steps 1-3)
-func Parse(compact string) (*Message, error) {
-	parts := strings.Split(compact, ".")
-	if len(parts) != 5 {
-		return nil, fmt.Errorf("%w: compact JWE has %d parts, want 5", ErrMalformed, len(parts))
+func Parse(input string) (*Message, error) {
+	var parts [5]string
+	if !compact.Split(input, parts[:]) {
+		return nil, fmt.Errorf("%w: compact JWE has %d parts, want 5", ErrMalformed, strings.Count(input, ".")+1)
 	}
 	protected, err := decodeSegment(parts[0], "protected header", true)
 	if err != nil {

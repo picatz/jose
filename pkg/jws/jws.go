@@ -18,6 +18,7 @@ import (
 
 	"github.com/picatz/jose/internal/akp"
 	"github.com/picatz/jose/internal/base64url"
+	"github.com/picatz/jose/internal/compact"
 	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
@@ -95,7 +96,8 @@ func Parse(input string) (*Signature, error) {
 	return parse(input, nil)
 }
 
-// ParseCritical is [Parse] for a JWS whose "crit" header lists extension
+// ParseCritical requires canonical unpadded base64url in every segment,
+// like [Parse]. It accepts a JWS whose "crit" header lists extension
 // parameters the caller implements (RFC 7515 §4.1.11). It accepts a "crit"
 // that names only understood parameters, all present in the header, and
 // refuses any other. ParseCritical checks only that they are present:
@@ -112,13 +114,9 @@ func parse(input string, understood []string) (*Signature, error) {
 		return nil, fail(ErrFormat, "empty JWS string")
 	}
 
-	if dotCount := strings.Count(input, "."); dotCount != 2 {
-		return nil, fail(ErrFormat, "invalid JWS format: expected 2 dots, got %d", dotCount)
-	}
-
-	parts := strings.SplitN(input, ".", 3)
-	if len(parts) != 3 {
-		return nil, fail(ErrFormat, "invalid JWS format: expected 3 parts, got %d", len(parts))
+	var parts [3]string
+	if !compact.Split(input, parts[:]) {
+		return nil, fail(ErrFormat, "invalid JWS format: expected 2 dots, got %d", strings.Count(input, "."))
 	}
 
 	// Decode header with strict validation
@@ -157,15 +155,9 @@ func parse(input string, understood []string) (*Signature, error) {
 		return nil, fail(ErrFormat, "critical header validation failed: %w", err)
 	}
 
-	// Decode payload (can be empty)
-	var payload []byte
-	if parts[1] == "" {
-		payload = []byte{}
-	} else {
-		payload, err = base64url.Decode(parts[1])
-		if err != nil {
-			return nil, fail(ErrFormat, "failed to decode payload: %w", err)
-		}
+	payload, err := base64url.Decode(parts[1])
+	if err != nil {
+		return nil, fail(ErrFormat, "failed to decode payload: %w", err)
 	}
 
 	// Decode signature (can be empty for "none" algorithm)

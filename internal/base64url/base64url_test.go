@@ -39,3 +39,15 @@ func TestDecodeRejectsLineBreaks(t *testing.T) {
 		}
 	}
 }
+
+// Decoding alone must enforce canonical, unpadded base64url.
+func FuzzCanonical(f *testing.F) {
+	for _, s := range []string{"", "YQ", "YR", "YQ==", "Y\nQ", "_w", "+/8"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if data, err := Decode(s); err == nil && Encode(data) != s {
+			t.Fatalf("accepted noncanonical %q", s)
+		}
+	})
+}

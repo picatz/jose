@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/picatz/jose/internal/base64url"
 	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
@@ -136,10 +135,10 @@ func parse(input string, maxLinks, maxSize int) (*Chain, error) {
 	if len(input) == 0 || len(input) > maxSize {
 		return nil, fmt.Errorf("%w: must be between 1 and %d bytes", ErrFormat, maxSize)
 	}
-	pending := strings.Split(input, Separator)
-	if len(pending) > maxLinks+1 {
+	if strings.Count(input, Separator) > maxLinks {
 		return nil, fmt.Errorf("%w: more than %d links", ErrFormat, maxLinks)
 	}
+	pending := strings.Split(input, Separator)
 	current := pending[len(pending)-1]
 	pending = pending[:len(pending)-1]
 
@@ -185,9 +184,6 @@ func parse(input string, maxLinks, maxSize int) (*Chain, error) {
 }
 
 func parseToken(raw string) (*token, error) {
-	if !canonical(raw) {
-		return nil, fmt.Errorf("%w: a token is not in canonical unpadded base64url", ErrFormat)
-	}
 	signature, err := jws.ParseCritical(raw, HeaderParentHash)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrFormat, err)
@@ -232,26 +228,6 @@ func parseToken(raw string) (*token, error) {
 		t.embeddedParent = s
 	}
 	return t, nil
-}
-
-// canonical reports whether every segment of a compact JWS is unpadded
-// base64url that re-encodes to itself, so a token has one spelling. (An
-// ECDSA signature still has two valid values; name tokens by "jti", not
-// by their bytes.)
-func canonical(raw string) bool {
-	for segment := range strings.SplitSeq(raw, ".") {
-		if segment == "" {
-			continue
-		}
-		decoded, err := base64url.Decode(segment)
-		if err != nil {
-			return false
-		}
-		if base64url.Encode(decoded) != segment {
-			return false
-		}
-	}
-	return true
 }
 
 func listsCritical(h header.Parameters, name string) bool {
