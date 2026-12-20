@@ -517,12 +517,18 @@ func normalizeDate(claims map[string]any, name string) (time.Time, bool, error) 
 }
 
 func typeAccepted(typ string, accepted []string) bool {
+	// Most issuers use the configured spelling. Avoid allocating lowercase
+	// copies on every verification.
+	if slices.Contains(accepted, typ) {
+		return true
+	}
 	normalize := func(s string) string {
 		s = strings.ToLower(s)
 		return strings.TrimPrefix(s, "application/")
 	}
+	typ = normalize(typ)
 	for _, a := range accepted {
-		if normalize(a) == normalize(typ) {
+		if normalize(a) == typ {
 			return true
 		}
 	}
