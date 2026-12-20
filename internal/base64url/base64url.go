@@ -30,12 +30,21 @@ func Write(dst *strings.Builder, src []byte) {
 // Decode returns the bytes encoded by the unpadded base64url string s.
 // Empty input yields empty output. A CR or LF anywhere is an error.
 func Decode(s string) ([]byte, error) {
+	return AppendDecode([]byte{}, s)
+}
+
+// DecodedLen returns the decoded length for n unpadded characters.
+func DecodedLen(n int) int { return enc.DecodedLen(n) }
+
+// AppendDecode appends a strict, unpadded segment to dst.
+// On failure it returns nil and may have overwritten spare capacity.
+func AppendDecode(dst []byte, s string) ([]byte, error) {
 	// The standard decoder silently skips these, so one value would have
 	// several valid strings. IndexByte uses vectorized scans on amd64.
 	if strings.IndexByte(s, '\r') >= 0 || strings.IndexByte(s, '\n') >= 0 {
 		return nil, fmt.Errorf("base64url: line break in input")
 	}
-	b, err := enc.DecodeString(s)
+	b, err := enc.AppendDecode(dst, []byte(s))
 	if err != nil {
 		return nil, fmt.Errorf("base64url: %w", err)
 	}
