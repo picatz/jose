@@ -3,11 +3,11 @@ package jwt
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -341,9 +341,15 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Token, error) {
 	}
 
 	// Decode and bound the claims before spending any signature checks.
-	claims, err := decodeVerifiedClaims(signature.Payload)
-	if err != nil {
-		return nil, err
+	claims, claimErr := strictjson.Object(signature.Payload)
+	if claimErr != nil {
+		// A number outside float64 range may still be valid JSON. Verify
+		// the entire object before key lookup and defer the range error
+		// until the signature has been checked.
+		var obj map[string]any
+		if !errors.Is(claimErr, strconv.ErrRange) || strictjson.Unmarshal(signature.Payload, &obj, strictjson.PreserveNumbers) != nil {
+			return nil, refuse(ErrFormat, "claims are not a JSON object")
+		}
 	}
 
 	keys, err := v.Keys.Keys(ctx, kid)
@@ -367,6 +373,9 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Token, error) {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidToken, ErrSignature)
 	}
 
+	if claimErr != nil {
+		return nil, refuse(ErrClaims, "claim number is out of range")
+	}
 	if err := v.checkClaims(claims); err != nil {
 		return nil, err
 	}
@@ -375,9 +384,6 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Token, error) {
 	// the key source, which may have taken a while.
 	if err := v.checkTimes(claims); err != nil {
 		return nil, err
-	}
-	if _, err := convertNumbers(claims); err != nil {
-		return nil, refuse(ErrClaims, "claim number is out of range")
 	}
 	result := &Token{Header: signature.Header, Claims: claims, Signature: signature.Signature, raw: token}
 	return result, nil
@@ -479,16 +485,6 @@ func refuse(kind error, format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", ErrInvalidToken, kind, fmt.Sprintf(format, args...))
 }
 
-// decodeVerifiedClaims decodes a JWT claims set strictly: valid UTF-8, a
-// JSON object, no duplicate names (RFC 7519 §4), no trailing data.
-func decodeVerifiedClaims(payload []byte) (map[string]any, error) {
-	var claims map[string]any
-	if err := strictjson.Unmarshal(payload, &claims, strictjson.PreserveNumbers); err != nil || claims == nil {
-		return nil, refuse(ErrFormat, "claims are not a JSON object")
-	}
-	return claims, nil
-}
-
 // normalizeDate retains the fraction for time checks (RFC 7519 §2) and
 // stores whole seconds for callers. The claims belong to this verification.
 func normalizeDate(claims map[string]any, name string) (time.Time, bool, error) {
@@ -496,43 +492,16 @@ func normalizeDate(claims map[string]any, name string) (time.Time, bool, error) 
 	if !ok {
 		return time.Time{}, false, nil
 	}
-	number, ok := value.(json.Number)
+	seconds, ok := value.(float64)
 	if !ok {
 		return time.Time{}, false, refuse(ErrClaims, "%q claim is not a number", name)
 	}
-	seconds, err := number.Float64()
-	if err != nil || !validNumericDate(seconds) {
+	if !validNumericDate(seconds) {
 		return time.Time{}, false, refuse(ErrClaims, "%q claim is out of range", name)
 	}
 	whole, fraction := math.Modf(seconds)
 	claims[name] = int64(whole)
 	return time.Unix(int64(whole), int64(fraction*1e9)), true, nil
-}
-
-// convertNumbers restores encoding/json's default number representation
-// after checking the time claims. Never return an infinity on overflow.
-func convertNumbers(value any) (any, error) {
-	switch v := value.(type) {
-	case json.Number:
-		return v.Float64()
-	case map[string]any:
-		for name, item := range v {
-			converted, err := convertNumbers(item)
-			if err != nil {
-				return nil, err
-			}
-			v[name] = converted
-		}
-	case []any:
-		for i, item := range v {
-			converted, err := convertNumbers(item)
-			if err != nil {
-				return nil, err
-			}
-			v[i] = converted
-		}
-	}
-	return value, nil
 }
 
 func typeAccepted(typ string, accepted []string) bool {

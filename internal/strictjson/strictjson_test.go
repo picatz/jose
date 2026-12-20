@@ -60,3 +60,18 @@ func TestPreserveNumbers(t *testing.T) {
 		t.Fatalf("got %#v", obj)
 	}
 }
+
+// FuzzObject compares native JSON object decoding with decoding into a map.
+func FuzzObject(f *testing.F) {
+	for _, s := range []string{`{}`, `null`, `[{}]`, `{"x":1,"\u0078":2}`, `{"a":[1,2,{"b":1e400}]}`, `{"aud":["a","b"],"exp":1.25}`, `{} {}`, `{"n":` + strings.Repeat("[", 64) + "0" + strings.Repeat("]", 64) + "}"} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		var want map[string]any
+		valid := Unmarshal(data, &want) == nil && want != nil
+		got, err := Object(data)
+		if (err == nil) != valid || valid && !reflect.DeepEqual(got, want) {
+			t.Fatalf("Object = %v, %v, want %v (valid=%t)", got, err, want, valid)
+		}
+	})
+}

@@ -258,12 +258,9 @@ func decodeObject[T ~map[string]any](segment, name string) (T, error) {
 	if err != nil {
 		return nil, malformed("failed to decode %s base64: %w", name, err)
 	}
-	var obj T
-	if err := strictjson.Unmarshal(data, &obj); err != nil {
+	obj, err := strictjson.Object(data)
+	if err != nil {
 		return nil, malformed("failed to decode %s JSON: %w", name, err)
-	}
-	if obj == nil {
-		return nil, malformed("failed to decode %s JSON: expected an object", name)
 	}
 	return obj, nil
 }

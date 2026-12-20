@@ -70,3 +70,20 @@ func Unmarshal(data []byte, dst any, opts ...json.Options) error {
 	}
 	return json.Unmarshal(data, dst, opts...)
 }
+
+// Object uses json/v2's native representation for untyped JSON objects.
+// Reject other top-level kinds before allocating their contents.
+func Object(data []byte) (map[string]any, error) {
+	if jsontext.Value(data).Kind() != '{' {
+		return nil, errors.New("expected a JSON object")
+	}
+	var value any
+	if err := Unmarshal(data, &value); err != nil {
+		return nil, err
+	}
+	obj, ok := value.(map[string]any)
+	if !ok {
+		return nil, errors.New("expected a JSON object")
+	}
+	return obj, nil
+}
