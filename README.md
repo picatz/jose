@@ -140,6 +140,9 @@ If your provider does not cache access tokens, use a separate
 [`jwthttp.TokenCache`](pkg/jwt/jwthttp/cache_test.go) per identity, audience
 and scope. Supply the expiry from the trusted token response. The refresh
 callback owns any refresh token storage and rotation.
+Use [`cache.Transport(host, base)`](pkg/jwt/jwthttp/renew_test.go) to drop
+a rejected token on a 401 Bearer `invalid_token` challenge. The next request
+refreshes it. A generic 401 or a 403 leaves the cache alone.
 
 ## Post-quantum signatures
 

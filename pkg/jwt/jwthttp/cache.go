@@ -44,16 +44,24 @@ type refresh struct {
 // without caller values or deadlines. Failures are shared with current
 // waiters only. No expired token is returned on failure.
 func (c *TokenCache) Token(ctx context.Context) (string, error) {
-	if err := ctx.Err(); err != nil {
+	f, err := c.lookup(ctx)
+	if err != nil {
 		return "", err
 	}
+	return f.token, nil
+}
+
+func (c *TokenCache) lookup(ctx context.Context) (*refresh, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if c.Refresh == nil || c.RefreshBefore < 0 || c.Timeout < 0 {
-		return "", errors.New("jwthttp: invalid token cache configuration")
+		return nil, errors.New("jwthttp: invalid token cache configuration")
 	}
 	c.mu.Lock()
 	if cached := c.cached; cached != nil && time.Until(cached.expiry) > c.RefreshBefore {
 		c.mu.Unlock()
-		return cached.token, nil
+		return cached, nil
 	}
 	f := c.pending
 	if f == nil {
@@ -65,18 +73,18 @@ func (c *TokenCache) Token(ctx context.Context) (string, error) {
 	c.mu.Unlock()
 	select {
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return nil, ctx.Err()
 	case <-f.done:
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return nil, err
 		}
 		if f.err != nil {
-			return "", f.err
+			return nil, f.err
 		}
 		if time.Until(f.expiry) <= c.RefreshBefore {
-			return "", errors.New("jwthttp: insufficient access token lifetime")
+			return nil, errors.New("jwthttp: insufficient access token lifetime")
 		}
-		return f.token, nil
+		return f, nil
 	}
 }
 
