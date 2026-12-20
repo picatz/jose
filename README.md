@@ -148,6 +148,24 @@ See the [protocol examples](examples/interop) for Connect and gRPC clients,
 typed authentication, and RPC error handling over TLS. The examples use
 a separate module so applications can choose their own dependencies.
 
+## WebAssembly
+
+The root module builds for `js/wasm` and `wasip1/wasm` with Go 1.27.
+CI runs offline examples for JWA, JWK, JWS, JWE, JWT, DPoP and experimental
+HPKE, plus typed JWT tests on both targets under Node. To try JWT verification
+with Go's JavaScript runner and Node installed, run
+
+```sh
+GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" \
+  -run '^TestTypedVerifier$' ./pkg/jwt
+```
+
+In a browser, use the matching Go toolchain's `lib/wasm/wasm_exec.js` and
+a secure context with Web Crypto. Keep signing keys and refresh credentials
+out of distributed modules. Browser-side validation cannot authorize access
+to a server resource. Verify again on the server. Network access depends on
+the host, including browser Fetch and CORS rules or WASI capabilities.
+
 ## Post-quantum signatures
 
 See the [runnable JWT example](pkg/jwt/example_mldsa_test.go) for Go 1.27
