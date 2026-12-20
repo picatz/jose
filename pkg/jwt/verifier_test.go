@@ -310,7 +310,7 @@ func TestVerifierOptions(t *testing.T) {
 	t.Run("default types", func(t *testing.T) {
 		v := *f.verifier
 		v.Types = nil
-		for _, typ := range []any{"JWT", nil} {
+		for _, typ := range []any{"JWT", "jWt", "APPLICATION/JWT", nil} {
 			token := f.sign(t, func(h jws.Header, _ map[string]any) {
 				delete(h, header.Type)
 				if typ != nil {
