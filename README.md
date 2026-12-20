@@ -177,8 +177,9 @@ JWE decryption accepts `jwe.KeyAgreement` and `crypto.Decrypter` likewise.
 
 ## Optional Go tooling
 
-[**josevet**](tools) checks for type assertions that can panic and suggests
-named constants for JOSE keys. It lives in a separate Go module and works
+[**josevet**](tools) flags discarded verification errors, conflicting
+JWT settings and type assertions that can panic. It also suggests named
+constants for JOSE keys. It lives in a separate Go module and works
 with `go vet -vettool`.
 
 ## Security defaults

@@ -68,6 +68,7 @@ jobs:
           go build -o "$RUNNER_TEMP/josevet" ./cmd/josevet
           cd ..
           go vet -vettool="$RUNNER_TEMP/josevet" ./pkg/jwa
+          go vet -vettool="$RUNNER_TEMP/josevet" -joseverify ./...
       - name: Check public API compatibility
         if: matrix.go == 'stable' && github.event_name == 'pull_request'
         env:

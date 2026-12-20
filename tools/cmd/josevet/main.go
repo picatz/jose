@@ -4,7 +4,8 @@ package main
 import (
 	"github.com/picatz/jose/tools/joseassert"
 	"github.com/picatz/jose/tools/josekeys"
+	"github.com/picatz/jose/tools/joseverify"
 	"golang.org/x/tools/go/analysis/multichecker"
 )
 
-func main() { multichecker.Main(joseassert.Analyzer, josekeys.Analyzer) }
+func main() { multichecker.Main(joseassert.Analyzer, josekeys.Analyzer, joseverify.Analyzer) }

@@ -23,6 +23,29 @@ To apply suggestions in a clean working tree and review the changes, run
     git diff
     go test ./...
 
+## joseverify
+
+Check the error before using a token, grant or decrypted message. For
+typed application claims, see the [executable VerifyAs example](../pkg/jwt/typed_test.go).
+
+This check reports
+
+- direct verification and decryption calls that discard the error, including
+  `claims, _ := jwt.VerifyAs[Claims](ctx, v, raw)`
+- `jwt.Verifier` literals where a constant `AnyIssuer: true` or
+  `AnyAudience: true` disables a nonempty constant issuer or audience
+- tokens bound directly from `jwt.Parse` and passed to `jwt.NewContext`
+
+To review direct access to parsed claims as well, run
+
+    go vet -vettool="$HOME/go/bin/josevet" -joseverify -joseverify.parsedclaims ./...
+
+This extra check is opt-in because inspecting unverified data can be
+intentional. The analyzer skips generated files and does not follow calls
+through wrappers or interfaces. It tracks local parsed tokens only when
+the variable is never reassigned or addressed. It cannot tell whether a
+saved error is handled correctly. No fixes are applied automatically.
+
 ## joseassert
 
 A single-value assertion such as `claims[jwt.Subject].(string)` panics
@@ -53,6 +76,7 @@ These are readability suggestions. The tool does not evaluate security
 policy, validate tokens or change algorithm values. Raw keys can be
 appropriate in independent protocol test vectors. Review each change.
 
-To include either check in another analysis driver, register `josekeys.Analyzer`
-or `joseassert.Analyzer`.
-The tests use analysistest.RunWithSuggestedFixes and golden files.
+## Other drivers
+
+Register `joseverify.Analyzer`, `joseassert.Analyzer` or `josekeys.Analyzer`
+with your analysis driver.
