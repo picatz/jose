@@ -222,7 +222,7 @@ func TestVerifierChecksSignatureBeforeTime(t *testing.T) {
 	}
 
 	calls := 0
-	f.verifier.Keys = keySourceFunc(func(context.Context, string) ([]jwt.Key, error) {
+	f.verifier.Keys = jwt.KeySourceFunc(func(context.Context, string) ([]jwt.Key, error) {
 		calls++
 		return nil, fmt.Errorf("offline: %w", context.Canceled)
 	})
@@ -247,10 +247,6 @@ func TestVerifierKeepsParseCause(t *testing.T) {
 		t.Fatalf("malformed header: %v, want jwt.ErrFormat and jws.ErrFormat", err)
 	}
 }
-
-type keySourceFunc func(context.Context, string) ([]jwt.Key, error)
-
-func (f keySourceFunc) Keys(ctx context.Context, kid string) ([]jwt.Key, error) { return f(ctx, kid) }
 
 func TestVerifierBoundsCandidateKeys(t *testing.T) {
 	f := newVerifierFixture(t)
@@ -585,7 +581,7 @@ func ExampleVerifier_ed25519() {
 func TestVerifierChecksSegmentsBeforeKeyLookup(t *testing.T) {
 	f := newVerifierFixture(t)
 	parts := strings.Split(f.sign(t, nil), ".")
-	f.verifier.Keys = keySourceFunc(func(context.Context, string) ([]jwt.Key, error) {
+	f.verifier.Keys = jwt.KeySourceFunc(func(context.Context, string) ([]jwt.Key, error) {
 		t.Fatal("looked up keys for malformed compact input")
 		return nil, nil
 	})
@@ -598,5 +594,24 @@ func TestVerifierChecksSegmentsBeforeKeyLookup(t *testing.T) {
 			}
 		}
 		parts[i] = original
+	}
+}
+
+func TestKeySourceFunc(t *testing.T) {
+	f := newVerifierFixture(t)
+	raw := f.sign(t, nil)
+	ctx := t.Context()
+	f.verifier.Keys = jwt.KeySourceFunc(nil)
+	if token, err := f.verifier.Verify(ctx, raw); token != nil || !errors.Is(err, jwt.ErrKeysUnavailable) {
+		t.Fatalf("nil source: %v", err)
+	}
+	f.verifier.Keys = jwt.KeySourceFunc(func(got context.Context, kid string) ([]jwt.Key, error) {
+		if got != ctx || kid != "k1" {
+			t.Fatal("unexpected lookup")
+		}
+		return []jwt.Key{{ID: kid, Algorithm: jwa.ES256, Public: f.key.Public()}}, nil
+	})
+	if _, err := f.verifier.Verify(ctx, raw); err != nil {
+		t.Fatal(err)
 	}
 }

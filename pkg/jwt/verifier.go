@@ -73,8 +73,8 @@ type Key struct {
 	ID string
 	// Algorithm, when set, is the only algorithm this key verifies.
 	Algorithm jwa.Algorithm
-	// Public is the verification key: a *ecdsa.PublicKey,
-	// ed25519.PublicKey or *rsa.PublicKey, or a []byte HMAC secret.
+	// Public is the verification key: a public key accepted by [jws.Signature.Verify]
+	// or a []byte HMAC secret.
 	Public any
 }
 
@@ -89,6 +89,18 @@ type Key struct {
 // package never fetches keys, and never follows "jku" or "x5u".
 type KeySource interface {
 	Keys(ctx context.Context, kid string) ([]Key, error)
+}
+
+// KeySourceFunc adapts a lookup function to [KeySource]. Treat kid as
+// untrusted input and use a fixed issuer configuration for each source.
+type KeySourceFunc func(ctx context.Context, kid string) ([]Key, error)
+
+// Keys calls f. A nil function returns an error.
+func (f KeySourceFunc) Keys(ctx context.Context, kid string) ([]Key, error) {
+	if f == nil {
+		return nil, errors.New("jwt: nil key source function")
+	}
+	return f(ctx, kid)
 }
 
 // Keys is a fixed [KeySource].

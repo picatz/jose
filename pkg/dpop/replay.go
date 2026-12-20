@@ -13,6 +13,19 @@ import (
 // from evicting a jti to replay it.
 var ErrReplayCacheFull = errors.New("dpop: replay cache full")
 
+// ReplayCacheFunc adapts an atomic check-and-record function to [ReplayCache].
+// For a shared store, record jti only if absent and retain it until expires.
+// Return true for an existing record and propagate storage errors.
+type ReplayCacheFunc func(ctx context.Context, jti string, expires time.Time) (bool, error)
+
+// Seen calls f. A nil function returns an error.
+func (f ReplayCacheFunc) Seen(ctx context.Context, jti string, expires time.Time) (bool, error) {
+	if f == nil {
+		return false, errors.New("dpop: nil replay cache function")
+	}
+	return f(ctx, jti, expires)
+}
+
 // MemoryReplayCache is a bounded, in-process [ReplayCache]. It suits a
 // single server instance; a fleet needs a shared store with an atomic
 // insert-if-absent, so a proof accepted by one instance is rejected by the
