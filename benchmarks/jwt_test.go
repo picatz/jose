@@ -3,7 +3,9 @@ package benchmarks_test
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"errors"
@@ -26,7 +28,7 @@ const (
 	subject  = "alice"
 )
 
-var algorithms = []jwa.Algorithm{jwa.HS256, jwa.ES256, jwa.RS256}
+var algorithms = []jwa.Algorithm{jwa.HS256, jwa.ES256, jwa.RS256, jwa.EdDSA, jwa.Ed25519, jwa.MLDSA44, jwa.MLDSA65, jwa.MLDSA87}
 
 type implementation struct {
 	name   string
@@ -38,6 +40,19 @@ func implementations(t testing.TB, alg jwa.Algorithm) []implementation {
 	t.Helper()
 	var priv, pub any
 	switch alg {
+	case jwa.EdDSA, jwa.Ed25519:
+		public, private, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		priv, pub = private, public
+	case jwa.MLDSA44, jwa.MLDSA65, jwa.MLDSA87:
+		params := map[jwa.Algorithm]mldsa.Parameters{jwa.MLDSA44: mldsa.MLDSA44(), jwa.MLDSA65: mldsa.MLDSA65(), jwa.MLDSA87: mldsa.MLDSA87()}
+		key, err := mldsa.GenerateKey(params[alg])
+		if err != nil {
+			t.Fatal(err)
+		}
+		priv, pub = key, key.Public()
 	case jwa.HS256:
 		key := make([]byte, 32)
 		rand.Read(key)
@@ -69,6 +84,18 @@ func adapters(t testing.TB, alg jwa.Algorithm, priv, pub any) []implementation {
 	ctx := context.Background()
 	v := jwt.Verifier{Issuer: issuer, Audience: audience, Algorithms: []jwa.Algorithm{alg}, Keys: jwt.Keys{{Public: pub, Algorithm: alg}}}
 
+	local := implementation{"picatz", func() (string, error) {
+		token, err := jwt.New(h, claims, priv)
+		if err != nil {
+			return "", err
+		}
+		return token.String(), nil
+	}, func(raw string) error { _, err := v.Verify(ctx, raw); return err }}
+	// Only compare implementations that use the same wire identifier.
+	switch alg {
+	case jwa.Ed25519, jwa.MLDSA44, jwa.MLDSA65, jwa.MLDSA87:
+		return []implementation{local}
+	}
 	name := string(alg)
 	method := golang.GetSigningMethod(name)
 	parser := golang.NewParser(
@@ -107,13 +134,7 @@ func adapters(t testing.TB, alg jwa.Algorithm, priv, pub any) []implementation {
 	}
 
 	return []implementation{
-		{"picatz", func() (string, error) {
-			token, err := jwt.New(h, claims, priv)
-			if err != nil {
-				return "", err
-			}
-			return token.String(), nil
-		}, func(raw string) error { _, err := v.Verify(ctx, raw); return err }},
+		local,
 		{"golang-jwt", func() (string, error) { return golang.NewWithClaims(method, gClaims).SignedString(priv) }, func(raw string) error {
 			_, err := parser.ParseWithClaims(raw, new(golang.RegisteredClaims), keyFunc)
 			return err
@@ -160,42 +181,44 @@ func TestJWTInterop(t *testing.T) {
 
 func BenchmarkJWT(b *testing.B) {
 	for _, alg := range algorithms {
-		impls := implementations(b, alg)
-		raw, err := impls[0].sign()
-		if err != nil {
-			b.Fatal(err)
-		}
-		for _, impl := range impls {
-			b.Run("alg="+string(alg)+"/lib="+impl.name, func(b *testing.B) {
-				b.Run("Sign", func(b *testing.B) {
-					b.ReportAllocs()
-					for b.Loop() {
-						if _, err := impl.sign(); err != nil {
-							b.Fatal(err)
-						}
-					}
-				})
-				b.Run("Verify", func(b *testing.B) {
-					b.ReportAllocs()
-					for b.Loop() {
-						if err := impl.verify(raw); err != nil {
-							b.Fatal(err)
-						}
-					}
-				})
-				b.Run("Parallel", func(b *testing.B) {
-					b.ReportAllocs()
-					b.RunParallel(func(pb *testing.PB) {
-						for pb.Next() {
-							if err := impl.verify(raw); err != nil {
-								b.Error(err)
-								return
+		b.Run("alg="+string(alg), func(b *testing.B) {
+			impls := implementations(b, alg)
+			raw, err := impls[0].sign()
+			if err != nil {
+				b.Fatal(err)
+			}
+			for _, impl := range impls {
+				b.Run("lib="+impl.name, func(b *testing.B) {
+					b.Run("Sign", func(b *testing.B) {
+						b.ReportAllocs()
+						for b.Loop() {
+							if _, err := impl.sign(); err != nil {
+								b.Fatal(err)
 							}
 						}
 					})
+					b.Run("Verify", func(b *testing.B) {
+						b.ReportAllocs()
+						for b.Loop() {
+							if err := impl.verify(raw); err != nil {
+								b.Fatal(err)
+							}
+						}
+					})
+					b.Run("Parallel", func(b *testing.B) {
+						b.ReportAllocs()
+						b.RunParallel(func(pb *testing.PB) {
+							for pb.Next() {
+								if err := impl.verify(raw); err != nil {
+									b.Error(err)
+									return
+								}
+							}
+						})
+					})
 				})
-			})
-		}
+			}
+		})
 	}
 }
 
