@@ -1,6 +1,7 @@
 package jwthttp
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -17,7 +18,27 @@ var ErrNoBearerToken = errors.New("jwthttp: no bearer token in the Authorization
 //
 // The token is untrusted: parse and verify it before using it.
 func BearerToken(r *http.Request) (string, error) {
-	token, ok := httpauth.Credential(r.Header.Values("Authorization"), "Bearer")
+	return bearerToken(r.Header.Values("Authorization"))
+}
+
+// VerifyAuthorization authenticates a single bearer credential from all
+// Authorization field values. Pass r.Header.Values("Authorization") or
+// the complete slice from RPC metadata, never just the first value.
+//
+// Missing, duplicate and malformed credentials return [ErrNoBearerToken].
+// For a well-formed credential it calls [jwt.TypedVerifier.VerifyBearer].
+// On any error the returned claims are the zero value of T.
+func VerifyAuthorization[T any](ctx context.Context, v jwt.TypedVerifier[T], values []string) (T, error) {
+	raw, err := bearerToken(values)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return v.VerifyBearer(ctx, raw)
+}
+
+func bearerToken(values []string) (string, error) {
+	token, ok := httpauth.Credential(values, "Bearer")
 	if !ok {
 		return "", ErrNoBearerToken
 	}

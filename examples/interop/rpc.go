@@ -25,13 +25,12 @@ type identityKey struct{}
 func authenticate(v jwt.TypedVerifier[claims], next http.Handler) http.Handler {
 	writer := connect.NewErrorWriter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, err := jwthttp.BearerToken(r)
-		if err != nil {
+		c, err := jwthttp.VerifyAuthorization(r.Context(), v, r.Header.Values("Authorization"))
+		if err == jwthttp.ErrNoBearerToken {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			_ = writer.Write(w, r, connect.NewError(connect.CodeUnauthenticated, errors.New("bearer token required")))
 			return
 		}
-		c, err := v.VerifyBearer(r.Context(), raw)
 		if err != nil {
 			e := authError(err)
 			if e.Code() == connect.CodeUnauthenticated {

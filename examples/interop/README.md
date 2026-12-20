@@ -42,3 +42,22 @@ stay out of SSH commands, environment variables and SSH authentication.
 Close idle HTTP connections before closing the SSH client. The test
 substitutes loopback for SSH dialing and checks both trusted and untrusted
 API certificates over TLS.
+
+## Native grpc-go servers
+
+For a TLS-protected unary service, register [unaryBearer](grpc.go) before
+interceptors that need the verified identity. The [test](grpc_test.go)
+uses a real grpc-go server and per-call credentials over HTTP/2.
+
+```go
+server := grpc.NewServer(
+    grpc.Creds(serverTLS),
+    grpc.ChainUnaryInterceptor(unaryBearer(verifier)),
+)
+```
+
+Both adapters pass **all** Authorization values to
+`jwthttp.VerifyAuthorization`. A duplicate is refused even when one value
+would verify. Use `jwthttp.RequireBearer` for ordinary HTTP endpoints and
+a protocol-specific error writer for RPCs. These examples cover unary
+services only. A unary interceptor leaves streaming methods unprotected.

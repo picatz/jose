@@ -146,3 +146,47 @@ func TestRequireBearer(t *testing.T) {
 		})
 	}
 }
+
+func ExampleVerifyAuthorization() {
+	pub, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		panic(err)
+	}
+	token, err := jwt.New(header.Parameters{header.Algorithm: jwa.Ed25519}, jwt.ClaimsSet{
+		jwt.Subject: "alice", jwt.Issuer: "https://issuer.example", jwt.Audience: "orders",
+		jwt.ExpirationTime: time.Now().Add(time.Minute),
+	}, key)
+	if err != nil {
+		panic(err)
+	}
+
+	v := jwt.TypedVerifier[identity]{
+		Verifier: &jwt.Verifier{
+			Keys:       jwt.Keys{{Public: pub, Algorithm: jwa.Ed25519}},
+			Algorithms: []jwa.Algorithm{jwa.Ed25519},
+			Issuer:     "https://issuer.example", Audience: "orders",
+		},
+		Checks: []jwt.ClaimCheck[identity]{requireSubject},
+	}
+	// Pass the complete list from RPC metadata, preserving duplicates.
+	value := "Bearer " + token.String()
+	c, err := jwthttp.VerifyAuthorization(context.Background(), v, []string{value})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(c.Subject)
+	_, err = jwthttp.VerifyAuthorization(context.Background(), v, []string{value, value})
+	fmt.Println(errors.Is(err, jwthttp.ErrNoBearerToken))
+	// Output:
+	// alice
+	// true
+}
+
+func TestVerifyAuthorization(t *testing.T) {
+	v := jwt.TypedVerifier[*identity]{}
+	for _, values := range [][]string{nil, {}, {"Basic abc"}, {"Bearer abc", "Bearer abc"}, {"Bearer a,b"}} {
+		if got, err := jwthttp.VerifyAuthorization(t.Context(), v, values); got != nil || !errors.Is(err, jwthttp.ErrNoBearerToken) {
+			t.Fatalf("VerifyAuthorization(%q) = %v, %v", values, got, err)
+		}
+	}
+}
