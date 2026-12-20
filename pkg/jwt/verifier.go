@@ -379,11 +379,6 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Token, error) {
 	if _, err := convertNumbers(claims); err != nil {
 		return nil, refuse(ErrClaims, "claim number is out of range")
 	}
-	for _, name := range []string{ExpirationTime, NotBefore, IssuedAt} {
-		if seconds, ok := claims[name].(float64); ok {
-			claims[name] = int64(seconds)
-		}
-	}
 	result := &Token{Header: signature.Header, Claims: claims, Signature: signature.Signature, raw: token}
 	return result, nil
 }
@@ -427,7 +422,7 @@ func (v *Verifier) now() time.Time {
 // check.
 func (v *Verifier) checkTimes(claims map[string]any) error {
 	now, leeway := v.now(), cmp.Or(v.Leeway, DefaultLeeway)
-	expiry, hasExpiry, err := dateClaim(claims, ExpirationTime)
+	expiry, hasExpiry, err := normalizeDate(claims, ExpirationTime)
 	if err != nil {
 		return err
 	}
@@ -437,12 +432,12 @@ func (v *Verifier) checkTimes(claims map[string]any) error {
 	if hasExpiry && !now.Before(expiry.Add(leeway)) {
 		return fmt.Errorf("%w: %w: expired at %s", ErrInvalidToken, ErrExpired, expiry.UTC().Format(time.RFC3339))
 	}
-	if notBefore, ok, err := dateClaim(claims, NotBefore); err != nil {
+	if notBefore, ok, err := normalizeDate(claims, NotBefore); err != nil {
 		return err
 	} else if ok && now.Add(leeway).Before(notBefore) {
 		return fmt.Errorf("%w: %w: valid from %s", ErrInvalidToken, ErrNotYetValid, notBefore.UTC().Format(time.RFC3339))
 	}
-	if issuedAt, ok, err := dateClaim(claims, IssuedAt); err != nil {
+	if issuedAt, ok, err := normalizeDate(claims, IssuedAt); err != nil {
 		return err
 	} else if ok && now.Add(leeway).Before(issuedAt) {
 		return fmt.Errorf("%w: %w: issued in the future at %s", ErrInvalidToken, ErrNotYetValid, issuedAt.UTC().Format(time.RFC3339))
@@ -463,19 +458,19 @@ func (v *Verifier) checkClaims(claims map[string]any) error {
 			return refuse(ErrClaims, "%q claim does not name the expected issuer", Issuer)
 		}
 	}
-	var audiences []string
-	if _, present := claims[Audience]; present {
-		var err error
-		audiences, err = ClaimsSet(claims).Audiences()
+	aud, present := claims[Audience]
+	single, isString := aud.(string)
+	matched := isString && single == v.Audience
+	if present && !isString {
+		audiences, err := ClaimsSet(claims).Audiences()
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrInvalidToken, err)
 		}
-	}
-	if !v.AnyAudience && !slices.Contains(audiences, v.Audience) {
-		return refuse(ErrClaims, "%q claim does not name this audience", Audience)
-	}
-	if _, ok := claims[Audience].([]any); ok {
 		claims[Audience] = audiences
+		matched = slices.Contains(audiences, v.Audience)
+	}
+	if !v.AnyAudience && !matched {
+		return refuse(ErrClaims, "%q claim does not name this audience", Audience)
 	}
 	return nil
 }
@@ -494,9 +489,9 @@ func decodeVerifiedClaims(payload []byte) (map[string]any, error) {
 	return claims, nil
 }
 
-// dateClaim returns a NumericDate claim (RFC 7519 §2), refusing values
-// that are not finite, non-negative numbers before year 10000.
-func dateClaim(claims map[string]any, name string) (time.Time, bool, error) {
+// normalizeDate retains the fraction for time checks (RFC 7519 §2) and
+// stores whole seconds for callers. The claims belong to this verification.
+func normalizeDate(claims map[string]any, name string) (time.Time, bool, error) {
 	value, ok := claims[name]
 	if !ok {
 		return time.Time{}, false, nil
@@ -510,6 +505,7 @@ func dateClaim(claims map[string]any, name string) (time.Time, bool, error) {
 		return time.Time{}, false, refuse(ErrClaims, "%q claim is out of range", name)
 	}
 	whole, fraction := math.Modf(seconds)
+	claims[name] = int64(whole)
 	return time.Unix(int64(whole), int64(fraction*1e9)), true, nil
 }
 

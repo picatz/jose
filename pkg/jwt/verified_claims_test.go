@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/picatz/jose/pkg/jws"
 	"github.com/picatz/jose/pkg/jwt"
@@ -62,4 +63,35 @@ func FuzzVerifiedNumber(f *testing.F) {
 			t.Fatalf("values = %v, %v, want [%v]", values, err, want)
 		}
 	})
+}
+
+// The verifier compares fractional dates before returning whole seconds.
+func TestVerifiedFractionalDates(t *testing.T) {
+	f := newVerifierFixture(t)
+	seconds := verifierNow.Unix()
+	raw := f.sign(t, func(_ jws.Header, c map[string]any) {
+		c[jwt.Audience] = f.verifier.Audience
+		c[jwt.ExpirationTime] = float64(seconds) + 0.5
+		c[jwt.IssuedAt] = float64(seconds) - 0.25
+		c[jwt.NotBefore] = float64(seconds) - 0.5
+	})
+	boundary := verifierNow.Add(500*time.Millisecond + jwt.DefaultLeeway)
+	now := boundary.Add(-time.Nanosecond)
+	f.verifier.Now = func() time.Time { return now }
+	token, err := f.verifier.Verify(t.Context(), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]int64{jwt.ExpirationTime: seconds, jwt.IssuedAt: seconds - 1, jwt.NotBefore: seconds - 1} {
+		if got := token.Claims[name]; got != want {
+			t.Errorf("%s = %#v (%T), want int64(%d)", name, got, got, want)
+		}
+	}
+	if token.Claims[jwt.Audience] != f.verifier.Audience {
+		t.Errorf("single audience changed: %v", token.Claims[jwt.Audience])
+	}
+	now = boundary
+	if _, err := f.verifier.Verify(t.Context(), raw); !errors.Is(err, jwt.ErrExpired) {
+		t.Fatalf("at expiry: %v", err)
+	}
 }
