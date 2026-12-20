@@ -2,8 +2,14 @@ package jwt
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
+
+// ErrCheckUnavailable means an application claim check could not reach
+// a decision. Wrap it in a [ClaimCheck] when a required service is down.
+// Reject the request without prompting the client to refresh its token.
+var ErrCheckUnavailable = errors.New("jwt: claim check unavailable")
 
 // ClaimCheck checks an application requirement on verified claims.
 // Treat claims as read-only. Return an error for a token that does not
@@ -22,7 +28,8 @@ type TypedVerifier[T any] struct {
 // Verify calls [VerifyAs] and applies the configured checks. On any error
 // it returns the zero value of T. A rejected check wraps [ErrInvalidToken],
 // [ErrClaims] and the check's error. Context cancellation takes precedence
-// over a check's result.
+// over a check's result. Errors matching [ErrCheckUnavailable] pass
+// through unchanged, without adding [ErrInvalidToken] or [ErrClaims].
 func (v TypedVerifier[T]) Verify(ctx context.Context, raw string) (T, error) {
 	return v.verify(ctx, raw, false)
 }
@@ -55,6 +62,9 @@ func (v TypedVerifier[T]) verify(ctx context.Context, raw string, bearer bool) (
 		err := check(ctx, claims)
 		if canceled := ctx.Err(); canceled != nil {
 			return zero, canceled
+		}
+		if errors.Is(err, ErrCheckUnavailable) {
+			return zero, err
 		}
 		if err != nil {
 			return zero, fmt.Errorf("%w: %w: %w", ErrInvalidToken, ErrClaims, err)

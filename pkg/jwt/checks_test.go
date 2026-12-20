@@ -140,3 +140,44 @@ func TestVerifyBearerBeforeDecode(t *testing.T) {
 		}
 	}
 }
+
+func ExampleClaimCheck() {
+	type claims struct {
+		Session string `json:"sid"`
+	}
+	// A session lookup distinguishes a revoked session from a store outage.
+	active := func(lookup func(context.Context, string) (bool, error)) jwt.ClaimCheck[claims] {
+		return func(ctx context.Context, c claims) error {
+			if c.Session == "" {
+				return errors.New("missing session")
+			}
+			ok, err := lookup(ctx, c.Session)
+			if err != nil {
+				return fmt.Errorf("%w: %w", jwt.ErrCheckUnavailable, err)
+			}
+			if !ok {
+				return errors.New("session revoked")
+			}
+			return nil
+		}
+	}
+	check := active(func(context.Context, string) (bool, error) {
+		return false, errors.New("service offline")
+	})
+	err := check(context.Background(), claims{Session: "123"})
+	fmt.Println(errors.Is(err, jwt.ErrCheckUnavailable))
+	// Output: true
+}
+
+func TestClaimCheckUnavailable(t *testing.T) {
+	f := newVerifierFixture(t)
+	offline := errors.New("offline")
+	v := jwt.TypedVerifier[*appClaims]{Verifier: f.verifier, Checks: []jwt.ClaimCheck[*appClaims]{
+		func(context.Context, *appClaims) error { return fmt.Errorf("%w: %w", jwt.ErrCheckUnavailable, offline) },
+		func(context.Context, *appClaims) error { t.Fatal("ran after failure"); return nil },
+	}}
+	got, err := v.Verify(t.Context(), f.sign(t, nil))
+	if got != nil || !errors.Is(err, offline) || !errors.Is(err, jwt.ErrCheckUnavailable) || errors.Is(err, jwt.ErrInvalidToken) || errors.Is(err, jwt.ErrClaims) {
+		t.Fatalf("got %v, %v", got, err)
+	}
+}

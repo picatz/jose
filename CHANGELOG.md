@@ -5,6 +5,9 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- Claim checks can wrap `jwt.ErrCheckUnavailable` to signal a temporary
+  failure. `jwthttp.RequireBearer` returns 503 without a token challenge.
+
 - `jwthttp.TokenCache` shares access token refreshes across concurrent requests.
 
 - `jwthttp.Transport` attaches bearer access tokens to a single HTTPS host.
