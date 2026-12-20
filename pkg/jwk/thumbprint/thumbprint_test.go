@@ -1,7 +1,14 @@
 package thumbprint
 
 import (
+	"bytes"
+	"cmp"
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	_ "crypto/sha512"
+	"encoding/json/v2"
 	"testing"
 
 	"github.com/picatz/jose/internal/base64url"
@@ -72,5 +79,38 @@ func TestURN(t *testing.T) {
 	}
 	if want := "urn:ietf:params:oauth:jwk-thumbprint:sha-256:NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"; got != want {
 		t.Fatalf("URN() = %q, want %q", got, want)
+	}
+}
+
+func TestGenerateHashSelection(t *testing.T) {
+	const canonical = `{"crv":"Ed25519","kty":"OKP","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}`
+	var key jwk.Key
+	if err := json.Unmarshal([]byte(canonical), &key); err != nil {
+		t.Fatal(err)
+	}
+	key[jwk.KeyID] = "ignored"
+	for _, h := range []crypto.Hash{0, crypto.SHA256, crypto.SHA384, crypto.SHA512} {
+		got, err := Generate(key, h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash := cmp.Or(h, crypto.SHA256).New()
+		hash.Write([]byte(canonical))
+		if !bytes.Equal(got, hash.Sum(nil)) {
+			t.Errorf("wrong digest for %v", h)
+		}
+	}
+}
+
+func BenchmarkFromPublicKey(b *testing.B) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := FromPublicKey(&key.PublicKey); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
