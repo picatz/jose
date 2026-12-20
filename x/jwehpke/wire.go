@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/picatz/jose/internal/base64url"
+	"github.com/picatz/jose/internal/compact"
 	"github.com/picatz/jose/internal/strictjson"
 )
 
@@ -35,9 +36,9 @@ func (s Suite) Encrypt(key hpke.PublicKey, plaintext []byte) (string, error) {
 }
 
 // Decrypt authenticates and decrypts a compact JWE.
-func (s Suite) Decrypt(key hpke.PrivateKey, compact string) ([]byte, error) {
-	parts := strings.SplitN(compact, ".", 6)
-	if len(parts) != 5 {
+func (s Suite) Decrypt(key hpke.PrivateKey, input string) ([]byte, error) {
+	var parts [5]string
+	if !compact.Split(input, parts[:]) {
 		return nil, ErrDecrypt
 	}
 	m := message{Protected: parts[0], EncryptedKey: parts[1], IV: parts[2], Ciphertext: parts[3], Tag: parts[4]}

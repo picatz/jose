@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/base64url"
+	"github.com/picatz/jose/internal/compact"
 	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
@@ -167,8 +168,6 @@ func New(params header.Parameters, claims ClaimsSet, key any) (*Token, error) {
 	return token, nil
 }
 
-const dot = "."
-
 // String returns the compact serialization of the token:
 // base64url(header).base64url(claims).base64url(signature).
 //
@@ -222,9 +221,12 @@ func (t *Token) sign(key any) error {
 func parseString(input string) (*Token, error) {
 	// First, we split our input into three parts, separated by dots.
 	// This also validates the JWT structure per RFC 7519 Section 7.2
-	parts, err := splitToken(input)
-	if err != nil {
-		return nil, err
+	var parts [3]string
+	if input == "" {
+		return nil, malformed("token is empty")
+	}
+	if !compact.Split(input, parts[:]) {
+		return nil, malformed("expected 2 dots, got %d", strings.Count(input, "."))
 	}
 
 	// Next, we decode the header base64 content.
@@ -405,31 +407,6 @@ func parseString(input string) (*Token, error) {
 	}
 
 	return token, nil
-}
-
-// splitToken splits a JWT into its three parts, returning an error if the
-// token is not in the correct format. This implements the parsing step
-// from RFC 7519 Section 7.2 with combined structure validation.
-//
-// https://datatracker.ietf.org/doc/html/rfc7519#section-7.2
-func splitToken(token string) ([3]string, error) {
-	// RFC 7519 Section 7.2: Validate JWT structure first
-	if len(token) == 0 {
-		return [3]string{}, malformed("token is empty")
-	}
-
-	// Count dots using strings.Count to ensure exactly 2 dots
-	dotCount := strings.Count(token, ".")
-	if dotCount != 2 {
-		return [3]string{}, malformed("expected 2 dots, got %d", dotCount)
-	}
-
-	parts := strings.SplitN(token, dot, 3)
-	if len(parts) != 3 {
-		return [3]string{}, malformed("incorrect number of JWT parts")
-	}
-
-	return [3]string{parts[0], parts[1], parts[2]}, nil
 }
 
 type contextKey struct{}

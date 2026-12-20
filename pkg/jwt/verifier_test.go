@@ -581,3 +581,22 @@ func ExampleVerifier_ed25519() {
 	fmt.Println(verified.Claims[jwt.Subject])
 	// Output: alice
 }
+
+func TestVerifierChecksSegmentsBeforeKeyLookup(t *testing.T) {
+	f := newVerifierFixture(t)
+	parts := strings.Split(f.sign(t, nil), ".")
+	f.verifier.Keys = keySourceFunc(func(context.Context, string) ([]jwt.Key, error) {
+		t.Fatal("looked up keys for malformed compact input")
+		return nil, nil
+	})
+	for i, original := range parts {
+		for _, bad := range []string{"", original + "=", original + "\r\n", "YR"} {
+			parts[i] = bad
+			_, err := f.verifier.Verify(t.Context(), strings.Join(parts, "."))
+			if !errors.Is(err, jwt.ErrFormat) || !errors.Is(err, jwt.ErrInvalidToken) {
+				t.Errorf("segment %d: got %v, want malformed token", i, err)
+			}
+		}
+		parts[i] = original
+	}
+}

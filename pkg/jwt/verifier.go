@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/picatz/jose/internal/akp"
-	"github.com/picatz/jose/internal/base64url"
 	"github.com/picatz/jose/internal/strictjson"
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
@@ -301,12 +300,13 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Token, error) {
 	if limit := cmp.Or(v.MaxSize, DefaultMaxSize); len(token) > limit {
 		return nil, refuse(ErrFormat, "token exceeds %d bytes", limit)
 	}
-	if strings.Count(token, ".") != 2 || !canonical(token) {
-		return nil, refuse(ErrFormat, "not a compact JWS in canonical base64url")
-	}
+	// ParseCritical already enforces canonical unpadded base64url.
 	signature, err := jws.ParseCritical(token, v.Critical...)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w: %w", ErrInvalidToken, ErrFormat, err)
+	}
+	if len(signature.Payload) == 0 || len(signature.Signature) == 0 {
+		return nil, refuse(ErrFormat, "JWT requires a payload and signature")
 	}
 	// A JWT payload is always base64url-encoded (RFC 7519 §7.2), so "b64"
 	// is refused here although the JWS layer understands it, and so is
@@ -550,25 +550,4 @@ func typeAccepted(typ string, accepted []string) bool {
 		}
 	}
 	return false
-}
-
-// canonical reports whether every segment of token is canonical unpadded
-// base64url (RFC 7515 §2), so a signature has exactly one encoding. That does
-// not make the token string unique: an ECDSA signature (r, s) and (r, n-s)
-// both verify, so a holder can mint a second valid string for an ES* token.
-// Caches must key on "jti", never on the raw token.
-func canonical(token string) bool {
-	for segment := range strings.SplitSeq(token, ".") {
-		if segment == "" {
-			return false
-		}
-		decoded, err := base64url.Decode(segment)
-		if err != nil {
-			return false
-		}
-		if base64url.Encode(decoded) != segment {
-			return false
-		}
-	}
-	return true
 }
