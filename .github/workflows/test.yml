@@ -102,6 +102,34 @@ jobs:
             exit 1
           fi
 
+  wasm:
+    name: WebAssembly
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Build and run offline examples
+        run: |
+          node --version
+          export GOARCH=wasm CGO_ENABLED=0
+          for GOOS in js wasip1; do
+            export GOOS
+            runner="$(go env GOROOT)/lib/wasm/go_js_wasm_exec"
+            if [[ "$GOOS" == wasip1 ]]; then
+              runner="node --stack-size=8192 $PWD/.github/wasip1.cjs"
+            fi
+            go build ./...
+            go test -exec="$runner" -count=1 -run '^(Example|TestTypedVerifier$|TestVerifyAs|TestEd25519AlgorithmBinding$)' ./pkg/{jwa,jwk,jws,jwe,jwt,dpop} ./x/jwehpke
+          done
+
   arm64:
     name: Go stable (arm64)
     permissions:
