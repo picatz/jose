@@ -115,7 +115,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -130,13 +130,18 @@ jobs:
           fuzz() {
             go test -short -run '^$' -fuzz "^$2$" -fuzztime=45s -parallel=2 "./$1"
           }
+          fuzz internal/base64url FuzzCanonical
+          fuzz internal/base64url FuzzEncode
           fuzz internal/strictjson FuzzObject
+          fuzz internal/strictjson FuzzMarshalObject
           fuzz pkg/jwt FuzzVerifiedNumber
           fuzz pkg/jws FuzzParseJSON
+          fuzz pkg/jws FuzzMLDSACompact
           fuzz pkg/jwe FuzzCompactRoundTrip
           fuzz pkg/jwk FuzzParseSet
           fuzz pkg/dpop FuzzReplayCache
           fuzz pkg/dpop FuzzVerify
+          fuzz x/jwehpke FuzzPostQuantumCompact
 
   performance:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
