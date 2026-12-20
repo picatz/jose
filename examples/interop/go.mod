@@ -5,6 +5,7 @@ go 1.27.0
 require (
 	connectrpc.com/connect v1.21.1
 	github.com/picatz/jose v0.0.0
+	golang.org/x/crypto v0.62.0
 	google.golang.org/grpc v1.86.0
 )
 

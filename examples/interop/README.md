@@ -28,3 +28,17 @@ does not apply. The example never retries an RPC on an authentication error.
 Use one cache per identity, audience and scope. Refresh credentials stay
 with the token provider. For long-lived streams, define when a verified
 identity expires and how the client reconnects before using this pattern.
+
+## Private APIs over SSH
+
+[The private client](ssh_test.go) uses an existing authenticated
+`*ssh.Client` for TCP dialing. Verify the SSH host key against a trusted
+pin or known_hosts file before constructing the client. Use the API's
+HTTPS hostname for both the URL and the bearer transport. TLS checks
+the API's certificate independently of the SSH host key.
+
+Keep the token provider on a separate client. Bearer and refresh tokens
+stay out of SSH commands, environment variables and SSH authentication.
+Close idle HTTP connections before closing the SSH client. The test
+substitutes loopback for SSH dialing and checks both trusted and untrusted
+API certificates over TLS.
