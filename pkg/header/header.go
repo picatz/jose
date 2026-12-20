@@ -237,13 +237,11 @@ func IsStandardParameter(name string) bool {
 // A nil or empty supportedCriticalHeaders means the application understands
 // no extensions, so any "crit" header is rejected.
 func (h Parameters) ValidateCriticalHeaders(supportedCriticalHeaders []string) error {
-	// Check if the header has a "crit" (critical) parameter
+	if !h.Has(Critical) {
+		return nil
+	}
 	critValue, err := h.Get(Critical)
 	if err != nil {
-		// If there's no "crit" header, validation passes
-		if errors.Is(err, ErrParameterNotFound) {
-			return nil
-		}
 		return fmt.Errorf("%w: reading \"crit\": %w", ErrCriticalHeaderValidation, err)
 	}
 
@@ -258,27 +256,14 @@ func (h Parameters) ValidateCriticalHeaders(supportedCriticalHeaders []string) e
 		return fmt.Errorf("%w: \"crit\" must not be empty", ErrCriticalHeaderValidation)
 	}
 
-	// Convert to string slice and validate each critical header
-	critHeaders := make([]string, len(critArray))
-	for i, v := range critArray {
-		critHeader, ok := v.(string)
+	for _, value := range critArray {
+		critHeader, ok := value.(string)
 		if !ok {
 			return fmt.Errorf("%w: \"crit\" names must be strings", ErrCriticalHeaderValidation)
 		}
-		critHeaders[i] = critHeader
-	}
-
-	// RFC 7515 section 4.1.11: The "crit" header parameter MUST NOT include
-	// any header parameter names that are defined by RFC 7515 or RFC 7516
-	for _, critHeader := range critHeaders {
 		if IsStandardParameter(critHeader) {
 			return fmt.Errorf("%w: %q is a standard parameter and cannot be critical", ErrCriticalHeaderValidation, critHeader)
 		}
-	}
-
-	// Validate each critical header parameter
-	for _, critHeader := range critHeaders {
-		// RFC 7515 section 4.1.11: Critical header parameter names MUST be understood
 		if !slices.Contains(supportedCriticalHeaders, critHeader) {
 			return fmt.Errorf("%w: unsupported parameter %q", ErrCriticalHeaderValidation, critHeader)
 		}

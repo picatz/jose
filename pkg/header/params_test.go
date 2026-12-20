@@ -61,3 +61,11 @@ func TestValidateCriticalHeadersWrapsSentinel(t *testing.T) {
 		t.Errorf("no crit: %v", err)
 	}
 }
+
+func TestNullCriticalHeader(t *testing.T) {
+	h := header.Parameters{header.Critical: nil}
+	err := h.ValidateCriticalHeaders(nil)
+	if !errors.Is(err, header.ErrCriticalHeaderValidation) || !errors.Is(err, header.ErrInvalidParameterType) {
+		t.Fatalf("crit null: %v", err)
+	}
+}
