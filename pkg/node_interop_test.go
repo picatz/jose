@@ -53,6 +53,11 @@ func TestNodeInterop(t *testing.T) {
 				Keys: jwt.Keys{{Algorithm: alg, Public: key}}, Algorithms: []jwa.Algorithm{alg},
 				Issuer: "https://issuer.example", Audience: "orders", Now: now,
 			}
+			verifier.MaxSize = len(v.Token) - 1
+			if got, err := verifier.Verify(t.Context(), v.Token); got != nil || !errors.Is(err, jwt.ErrFormat) {
+				t.Fatalf("oversized JWT: %v", err)
+			}
+			verifier.MaxSize++
 			token, err := verifier.Verify(t.Context(), v.Token)
 			if err != nil {
 				t.Fatal(err)
@@ -64,12 +69,17 @@ func TestNodeInterop(t *testing.T) {
 			proofs := dpop.Verifier{
 				Algorithms: []jwa.Algorithm{alg}, Now: now, Replay: dpop.NewMemoryReplayCache(1, now),
 				// Larger ML-DSA proofs include the public key as well as the signature.
-				MaxSize: 16 << 10,
+				MaxSize: len(v.Proof) - 1,
 			}
 			req := dpop.Request{
 				URI: "https://api.example/orders?limit=10", Method: http.MethodGet,
 				Thumbprint: bound, Nonce: "example-nonce", AccessToken: v.Token,
 			}
+			// Size rejection must leave the replay entry available.
+			if got, err := proofs.Verify(t.Context(), v.Proof, req); got != nil || !errors.Is(err, dpop.ErrInvalidProof) {
+				t.Fatalf("oversized proof: %v", err)
+			}
+			proofs.MaxSize++
 			proof, err := proofs.Verify(t.Context(), v.Proof, req)
 			if err != nil {
 				t.Fatal(err)

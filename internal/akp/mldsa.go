@@ -77,8 +77,15 @@ func Sign(alg string, key any, input []byte) ([]byte, error) {
 	if !ok || InvalidPrivate(key) {
 		return nil, ErrKey
 	}
-	pub, ok := signer.Public().(*mldsa.PublicKey)
-	if !ok || alg == "" || Algorithm(pub) != alg {
+	// A direct call lets the compiler keep the large public key copy on
+	// the stack. Opaque signers still provide their key through crypto.Signer.
+	var pub *mldsa.PublicKey
+	if sk, ok := signer.(*mldsa.PrivateKey); ok {
+		pub = sk.PublicKey()
+	} else {
+		pub, _ = signer.Public().(*mldsa.PublicKey)
+	}
+	if alg == "" || Algorithm(pub) != alg {
 		return nil, ErrKey
 	}
 	sig, err := signer.Sign(rand.Reader, input, &mldsa.Options{})
