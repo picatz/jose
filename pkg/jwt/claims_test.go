@@ -192,3 +192,49 @@ func FuzzAudienceRoundTrip(f *testing.F) {
 		}
 	})
 }
+
+func TestParseClaimObjects(t *testing.T) {
+	for _, tc := range []struct{ header, claims string }{
+		{`null`, `{}`},
+		{`{}`, `null`},
+		{`{}`, `{"aud":null}`},
+		{`{}`, `{"aud":["a",1]}`},
+	} {
+		raw := rawToken(t, tc.header, tc.claims, nil)
+		if _, err := jwt.Parse(raw); !errors.Is(err, jwt.ErrFormat) || !errors.Is(err, jwt.ErrInvalidToken) {
+			t.Errorf("Parse(%s, %s): %v", tc.header, tc.claims, err)
+		}
+	}
+}
+
+func TestParseNumericDates(t *testing.T) {
+	for _, name := range []string{jwt.IssuedAt, jwt.NotBefore, jwt.ExpirationTime} {
+		for _, tc := range []struct {
+			value any
+			want  int64
+			valid bool
+		}{
+			{0, 0, true},
+			{1.75, 1, true},
+			{253402300799.0, 253402300799, true},
+			{253402300800.0, 0, false},
+			{-0.5, 0, false},
+			{nil, 0, false},
+			{"1", 0, false},
+		} {
+			token, err := jwt.Parse(rawToken(t, `{"alg":"none"}`, jwt.ClaimsSet{name: tc.value}, nil))
+			if !tc.valid {
+				if !errors.Is(err, jwt.ErrFormat) {
+					t.Errorf("%s=%v: got %v, want ErrFormat", name, tc.value, err)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := token.Claims[name]; got != tc.want {
+				t.Errorf("%s=%v: got %T(%v), want int64(%d)", name, tc.value, got, got, tc.want)
+			}
+		}
+	}
+}

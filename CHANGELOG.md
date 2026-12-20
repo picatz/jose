@@ -18,6 +18,9 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ### Signing and reading JWTs
 
+- `jwt.Parse` rejects a JSON null in place of either the header or the
+  claims set. The error matches `jwt.ErrFormat` and `jwt.ErrInvalidToken`.
+
 - Select `jwa.Ed25519` explicitly for RFC 9864. Existing `jwa.EdDSA`
   tokens, `jwa.ForKey` and verifier defaults keep their previous behavior.
   The two algorithm identifiers are distinct.

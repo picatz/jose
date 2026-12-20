@@ -94,3 +94,48 @@ func (c ClaimsSet) Audiences() ([]string, error) {
 	}
 	return nil, fmt.Errorf("%w: %q must be a string or array of strings", ErrClaims, Audience)
 }
+
+// normalize checks the types of freshly decoded, unverified claims.
+// Only Verify checks their values against the caller's policy.
+func (c ClaimsSet) normalize() error {
+	for _, name := range []string{IssuedAt, ExpirationTime, NotBefore} {
+		raw, present := c[name]
+		if !present {
+			continue
+		}
+		seconds, ok := raw.(float64)
+		if !ok {
+			return malformed("invalid type %T used for %q", raw, name)
+		}
+		if !validNumericDate(seconds) {
+			return malformed("invalid timestamp value %v for %q claim", seconds, name)
+		}
+		c[name] = int64(seconds)
+	}
+	for _, name := range []string{Issuer, Subject, ID} {
+		if raw, present := c[name]; present {
+			value, ok := raw.(string)
+			if !ok {
+				return malformed("invalid type %T used for %q claim", raw, name)
+			}
+			if name == Issuer && value == "" {
+				return malformed("issuer claim cannot be empty string")
+			}
+		}
+	}
+	if raw, present := c[Audience]; present {
+		if _, single := raw.(string); !single {
+			audiences, err := c.Audiences()
+			if err != nil {
+				return malformed("%v", err)
+			}
+			c[Audience] = audiences
+		}
+	}
+	return nil
+}
+
+// Keep dates between the Unix epoch and the last second of year 9999.
+func validNumericDate(seconds float64) bool {
+	return seconds >= 0 && seconds <= 253402300799
+}
