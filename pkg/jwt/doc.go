@@ -48,6 +48,10 @@
 //
 // # Reading verified claims
 //
+// [VerifyAs] verifies a token and decodes its signed JSON into an
+// application type. Use [AudienceList] for a field that accepts both
+// audience representations. Check required application claims explicitly.
+//
 // [Get] reads a claim as a specific Go type without conversion. Use
 // [errors.Is] with [ErrClaimNotFound] to handle an absent optional claim.
 // A present but mistyped value wraps [ErrClaims]. [ClaimsSet.Audiences]

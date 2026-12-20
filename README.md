@@ -120,6 +120,11 @@ Existing `jwa.EdDSA` tokens, `jwa.ForKey` and the default verifier lists retain
 their previous behavior. The names are distinct on the wire. During migration,
 bind each key to its intended identifier with the JWK `alg` or `jwt.Key.Algorithm`.
 
+For [typed application claims](pkg/jwt/typed_test.go), use
+`jwt.VerifyAs[Claims](ctx, &verifier, raw)` with explicit JSON tags.
+Check required fields and authorization rules after verification. Use
+`jwt.AudienceList` for an `aud` field that can hold one or several audiences.
+
 ## Post-quantum signatures
 
 See the [runnable JWT example](pkg/jwt/example_mldsa_test.go) for Go 1.27

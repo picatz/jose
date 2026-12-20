@@ -5,6 +5,9 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- `jwt.VerifyAs[T]` verifies before decoding application claims from the
+  signed JSON. `jwt.AudienceList` accepts both forms of the audience claim.
+
 - `jwkhttp.Keys.Status` reports refresh progress and failures. Concurrent
   lookups for the same rotating key ID share the refresh result. Changing
   a key source to a different valid URL returns `jwkhttp.ErrURLChanged`.

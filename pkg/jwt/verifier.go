@@ -306,49 +306,58 @@ type Verifier struct {
 // array is a []string, and other numbers are float64, as [Parse] gives
 // them.
 func (v *Verifier) Verify(ctx context.Context, token string) (*Token, error) {
-	if err := v.check(); err != nil {
+	signature, claims, err := v.verify(ctx, token)
+	if err != nil {
 		return nil, err
 	}
+	return &Token{Header: signature.Header, Claims: claims, Signature: signature.Signature, raw: token}, nil
+}
+
+// verify keeps the original authenticated payload available for VerifyAs.
+func (v *Verifier) verify(ctx context.Context, token string) (*jws.Signature, ClaimsSet, error) {
+	if err := v.check(); err != nil {
+		return nil, nil, err
+	}
 	if limit := cmp.Or(v.MaxSize, DefaultMaxSize); len(token) > limit {
-		return nil, refuse(ErrFormat, "token exceeds %d bytes", limit)
+		return nil, nil, refuse(ErrFormat, "token exceeds %d bytes", limit)
 	}
 	// ParseCritical already enforces canonical unpadded base64url.
 	signature, err := jws.ParseCritical(token, v.Critical...)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w: %w", ErrInvalidToken, ErrFormat, err)
+		return nil, nil, fmt.Errorf("%w: %w: %w", ErrInvalidToken, ErrFormat, err)
 	}
 	if len(signature.Payload) == 0 || len(signature.Signature) == 0 {
-		return nil, refuse(ErrFormat, "JWT requires a payload and signature")
+		return nil, nil, refuse(ErrFormat, "JWT requires a payload and signature")
 	}
 	// A JWT payload is always base64url-encoded (RFC 7519 §7.2), so "b64"
 	// is refused here although the JWS layer understands it, and so is
 	// any "crit" entry the caller did not list.
 	if _, ok := signature.Header["b64"]; ok && !slices.Contains(v.Critical, "b64") {
-		return nil, refuse(ErrFormat, "the b64 header parameter is not allowed in a JWT")
+		return nil, nil, refuse(ErrFormat, "the b64 header parameter is not allowed in a JWT")
 	}
 	if names, ok := signature.Header[header.Critical].([]any); ok {
 		for _, name := range names {
 			if s, _ := name.(string); !slices.Contains(v.Critical, s) {
-				return nil, refuse(ErrFormat, "critical header %q is not understood", s)
+				return nil, nil, refuse(ErrFormat, "critical header %q is not understood", s)
 			}
 		}
 	}
 	alg, err := signature.Header.Algorithm()
 	if err != nil || alg == jwa.None || !slices.Contains(v.algorithms(), alg) {
-		return nil, refuse(ErrFormat, "algorithm %q is not accepted", alg)
+		return nil, nil, refuse(ErrFormat, "algorithm %q is not accepted", alg)
 	}
 	typ, present := signature.Header[header.Type]
 	typeName, _ := typ.(string)
 	if present && typeName == "" {
-		return nil, refuse(ErrFormat, "typ is not a non-empty string")
+		return nil, nil, refuse(ErrFormat, "typ is not a non-empty string")
 	}
 	if !typeAccepted(typeName, v.types()) {
-		return nil, refuse(ErrFormat, "token type %q is not accepted", typeName)
+		return nil, nil, refuse(ErrFormat, "token type %q is not accepted", typeName)
 	}
 	var kid string
 	if value, ok := signature.Header[header.KeyID]; ok {
 		if kid, ok = value.(string); !ok || kid == "" {
-			return nil, refuse(ErrFormat, "kid is not a non-empty string")
+			return nil, nil, refuse(ErrFormat, "kid is not a non-empty string")
 		}
 	}
 
@@ -360,13 +369,13 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Token, error) {
 		// until the signature has been checked.
 		var obj map[string]any
 		if !errors.Is(claimErr, strconv.ErrRange) || strictjson.Unmarshal(signature.Payload, &obj, strictjson.PreserveNumbers) != nil {
-			return nil, refuse(ErrFormat, "claims are not a JSON object")
+			return nil, nil, refuse(ErrFormat, "claims are not a JSON object")
 		}
 	}
 
 	keys, err := v.Keys.Keys(ctx, kid)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrKeysUnavailable, err)
+		return nil, nil, fmt.Errorf("%w: %w", ErrKeysUnavailable, err)
 	}
 	verified, tried := false, 0
 	for _, key := range keys {
@@ -382,23 +391,22 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Token, error) {
 		}
 	}
 	if !verified {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidToken, ErrSignature)
+		return nil, nil, fmt.Errorf("%w: %w", ErrInvalidToken, ErrSignature)
 	}
 
 	if claimErr != nil {
-		return nil, refuse(ErrClaims, "claim number is out of range")
+		return nil, nil, refuse(ErrClaims, "claim number is out of range")
 	}
 	if err := v.checkClaims(claims); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// The time claims are judged only now, once the signature has verified,
 	// so a forged token learns nothing from them; the clock is read after
 	// the key source, which may have taken a while.
 	if err := v.checkTimes(claims); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	result := &Token{Header: signature.Header, Claims: claims, Signature: signature.Signature, raw: token}
-	return result, nil
+	return signature, claims, nil
 }
 
 func (v *Verifier) check() error {

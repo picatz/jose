@@ -71,6 +71,9 @@ func (c ClaimsSet) Audiences() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if list, ok := value.(AudienceList); ok {
+		value = []string(list)
+	}
 	switch aud := value.(type) {
 	case string:
 		return []string{aud}, nil

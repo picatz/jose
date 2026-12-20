@@ -136,6 +136,13 @@ func New(params header.Parameters, claims ClaimsSet, key any) (*Token, error) {
 				return nil, fmt.Errorf("jwt: cannot use type %T with %q claim", v, name)
 			}
 		case Audience:
+			if list, ok := value.(AudienceList); ok {
+				if list == nil {
+					return nil, fmt.Errorf("jwt: %w: nil audience list", ErrClaims)
+				}
+				value = []string(list)
+				claims[name] = value
+			}
 			switch v := value.(type) {
 			case string:
 				// Empty-audience checking is left to the verifier.
