@@ -300,6 +300,9 @@ func TestMemoryReplayCacheFailsClosed(t *testing.T) {
 
 func TestTargetURI(t *testing.T) {
 	for in, want := range map[string]string{
+		"https://api.example/a//b/c?limit=10":        "https://api.example/a//b/c",
+		"https://api.example/a/%2e%2E/b":             "https://api.example/b",
+		"https://api.example/.well-known/v1.0":       "https://api.example/.well-known/v1.0",
 		"https://Server.Example.COM/token":           "https://server.example.com/token",
 		"https://server.example.com:443/token":       "https://server.example.com/token",
 		"http://server.example.com:80":               "http://server.example.com/",

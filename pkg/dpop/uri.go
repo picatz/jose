@@ -93,6 +93,9 @@ func unhex(c byte) (byte, bool) {
 // normalizePercentEncoding decodes percent-encoded unreserved characters and
 // uppercases the hex digits of the rest (RFC 3986 §6.2.2.1, §6.2.2.2).
 func normalizePercentEncoding(s string) string {
+	if !strings.Contains(s, "%") {
+		return s
+	}
 	var b strings.Builder
 	b.Grow(len(s))
 	for i := 0; i < len(s); i++ {
@@ -118,6 +121,9 @@ func normalizePercentEncoding(s string) string {
 
 // removeDotSegments implements RFC 3986 §5.2.4.
 func removeDotSegments(in string) string {
+	if !strings.Contains(in, ".") {
+		return in
+	}
 	var out []string
 	for in != "" {
 		switch {

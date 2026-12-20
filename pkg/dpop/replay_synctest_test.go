@@ -2,6 +2,7 @@ package dpop_test
 
 import (
 	"errors"
+	"net/http"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -42,4 +43,38 @@ func TestReplayCacheConcurrentExpiry(t *testing.T) {
 			t.Fatalf("at expiry: seen=%t err=%v", seen, err)
 		}
 	})
+}
+
+func TestConcurrentProofVerification(t *testing.T) {
+	signer := newSigner(t, newP256(t))
+	req := dpop.Request{
+		Method:      http.MethodGet,
+		URI:         "https://api.example/v1/orders?limit=10",
+		AccessToken: "access-token",
+		Thumbprint:  signer.Thumbprint(),
+	}
+	proof, err := signer.Proof(req.Method, req.URI, dpop.ProofOptions{AccessToken: req.AccessToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier := dpop.Verifier{Now: clock, Replay: dpop.NewMemoryReplayCache(1, clock)}
+	const callers = 16
+	results := make(chan error, callers)
+	for range callers {
+		go func() {
+			_, err := verifier.Verify(t.Context(), proof, req)
+			results <- err
+		}()
+	}
+	accepted := 0
+	for range callers {
+		if err := <-results; err == nil {
+			accepted++
+		} else if !errors.Is(err, dpop.ErrReplay) {
+			t.Errorf("Verify: %v", err)
+		}
+	}
+	if accepted != 1 {
+		t.Fatalf("accepted %d copies, want 1", accepted)
+	}
 }
