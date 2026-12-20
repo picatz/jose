@@ -106,6 +106,7 @@ func discarded(pass *analysis.Pass, expr ast.Expr) {
 	}
 	switch fn.Pkg().Path() + "." + name {
 	case jwtPath + ".Verifier.Verify", jwtPath + ".TypedVerifier.Verify", jwtPath + ".TypedVerifier.VerifyBearer", jwtPath + ".VerifyAs",
+		jwtPath + "/jwthttp.VerifyAuthorization",
 		root + "pkg/jws.Signature.Verify", root + "pkg/jws.JSON.Verify",
 		root + "pkg/dpop.Verifier.Verify",
 		root + "pkg/jwtchain.Policy.Verify", root + "pkg/jwtchain.Policy.VerifyChain",

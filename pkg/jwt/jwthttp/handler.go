@@ -16,27 +16,25 @@ import (
 // unavailable keys or checks 503 and configuration errors 500. Responses omit
 // verification details. Handle resource authorization in next (for
 // example, return 403 for insufficient permissions). For custom error
-// handling use [BearerToken] and [jwt.TypedVerifier.VerifyBearer] directly.
+// handling use [VerifyAuthorization] directly.
 func RequireBearer[T any](v jwt.TypedVerifier[T], next func(http.ResponseWriter, *http.Request, T)) http.Handler {
 	if next == nil {
 		panic("jwthttp: nil handler")
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, err := BearerToken(r)
-		if err != nil {
-			if len(r.Header.Values("Authorization")) > 1 {
+		values := r.Header.Values("Authorization")
+		claims, err := VerifyAuthorization(r.Context(), v, values)
+		switch {
+		case err == nil:
+			next(w, r, claims)
+		case err == ErrNoBearerToken:
+			if len(values) > 1 {
 				w.Header().Set("WWW-Authenticate", `Bearer error="invalid_request"`)
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		claims, err := v.VerifyBearer(r.Context(), raw)
-		switch {
-		case err == nil:
-			next(w, r, claims)
 		case errors.Is(err, jwt.ErrCheckUnavailable), errors.Is(err, jwt.ErrKeysUnavailable):
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case errors.Is(err, jwt.ErrInvalidToken):

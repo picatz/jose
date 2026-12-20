@@ -145,7 +145,9 @@ a rejected token on a 401 Bearer `invalid_token` challenge. The next request
 refreshes it. A generic 401 or a 403 leaves the cache alone.
 
 See the [protocol examples](examples/interop) for Connect and gRPC clients,
-typed authentication, and RPC error handling over TLS. The examples use
+a [grpc-go unary interceptor](examples/interop/grpc.go), and RPC error
+handling over TLS. Pass all Authorization values to
+[`jwthttp.VerifyAuthorization`](pkg/jwt/jwthttp/handler_test.go). The examples use
 a separate module so applications can choose their own dependencies.
 
 ## WebAssembly
