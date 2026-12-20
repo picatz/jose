@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,4 +36,39 @@ func BenchmarkVerifyProof(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+}
+
+// BenchmarkVerifyReplay measures a shared resource server verifier. Sign
+// distinct proofs outside the timed region so each request enters the cache.
+func BenchmarkVerifyReplay(b *testing.B) {
+	signer := newSigner(b, newP256(b))
+	req := dpop.Request{
+		Method:      http.MethodGet,
+		URI:         "https://api.example.com/v1/accounts/123/orders?limit=20",
+		AccessToken: "opaque-access-token",
+		Nonce:       "server-nonce",
+		Thumbprint:  signer.Thumbprint(),
+	}
+	opts := dpop.ProofOptions{AccessToken: req.AccessToken, Nonce: req.Nonce}
+	proofs := make([]string, b.N)
+	for i := range proofs {
+		proof, err := signer.Proof(req.Method, req.URI, opts)
+		if err != nil {
+			b.Fatal(err)
+		}
+		proofs[i] = proof
+	}
+	verifier := dpop.Verifier{Now: clock, Replay: dpop.NewMemoryReplayCache(b.N, clock)}
+	var index atomic.Uint64
+	ctx := b.Context()
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			if _, err := verifier.Verify(ctx, proofs[index.Add(1)-1], req); err != nil {
+				b.Error(err)
+				return
+			}
+		}
+	})
 }
