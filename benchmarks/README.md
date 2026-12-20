@@ -65,6 +65,9 @@ aggregate time per operation, so lower is better even at higher CPU counts.
 
 ## WebAssembly
 
+See the [Chromium and WASI measurements](wasm/RESULTS.md) for a snapshot
+of timings, Go allocations and application sizes.
+
 Run from this directory with Go 1.27+, Python 3.11+, Node 24 and Chromium.
 Set `CHROME` to the browser executable if needed. No browser profile, credentials
 or external service are required. Use an empty directory for the binaries.
