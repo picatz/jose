@@ -58,6 +58,13 @@ jobs:
           go vet ./...
           go test -race ./...
           go test -race -run '^$' -bench '.' -benchtime=16x -cpu=4
+      - name: Test optional protocol examples
+        if: matrix.go == 'stable'
+        working-directory: examples/interop
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          go test -race ./...
       - name: Test optional JOSE analyzers
         if: matrix.go == 'stable'
         working-directory: tools

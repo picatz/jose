@@ -144,6 +144,10 @@ Use [`cache.Transport(host, base)`](pkg/jwt/jwthttp/renew_test.go) to drop
 a rejected token on a 401 Bearer `invalid_token` challenge. The next request
 refreshes it. A generic 401 or a 403 leaves the cache alone.
 
+See the [protocol examples](examples/interop) for Connect and gRPC clients,
+typed authentication, and RPC error handling over TLS. The examples use
+a separate module so applications can choose their own dependencies.
+
 ## Post-quantum signatures
 
 See the [runnable JWT example](pkg/jwt/example_mldsa_test.go) for Go 1.27
