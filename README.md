@@ -134,6 +134,10 @@ On the client, [`jwthttp.Transport`](pkg/jwt/jwthttp/transport_test.go) calls
 your access token source only for an exact HTTPS host, including its port.
 Use a dedicated client for that service and a separate one for token refresh.
 A 401 is returned to the caller without replaying the request.
+If your provider does not cache access tokens, use a separate
+[`jwthttp.TokenCache`](pkg/jwt/jwthttp/cache_test.go) per identity, audience
+and scope. Supply the expiry from the trusted token response. The refresh
+callback owns any refresh token storage and rotation.
 
 ## Post-quantum signatures
 
