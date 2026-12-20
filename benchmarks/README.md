@@ -23,3 +23,12 @@ version, CPU, commit and module versions with any published results.
 
 The interop tests exchange tokens between every pair of implementations and
 check compact direct A256GCM encryption in both directions with go-jose.
+
+## Comparing two revisions
+
+Run `bash benchmarks/compare.sh origin/main` from the repository root.
+The script builds the same benchmark driver against the named revision
+and your checkout. It alternates their execution order for ten samples
+each. The daily and manual Test workflows compare HEAD with its first
+parent and publish benchstat results in the run summary. Shared runner
+timings are advisory. Confirm changes on a quiet machine.
