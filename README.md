@@ -155,7 +155,7 @@ both a classical and a post-quantum signature.
 | [`jws`](https://pkg.go.dev/github.com/picatz/jose/pkg/jws) | Sign and verify JWS with any `crypto.Signer`, compact or JSON (general and flattened), with detached and unencoded (RFC 7797) payloads |
 | [`jwe`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwe) | Encrypt and decrypt compact and JSON (general/flattened, multi-recipient) JWE: ECDH-ES, RSA-OAEP, AES key wrap, `dir`; GCM and CBC-HS; `Decrypter` carries the key and policy |
 | [`jwk`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwk) | Parse and emit JWKs and JWK Sets strictly; [`thumbprint`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwk/thumbprint) computes RFC 7638 thumbprints and RFC 9278 URIs |
-| [`jwk/jwkhttp`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwk/jwkhttp) | A `jwt.KeySource` that fetches and caches a JWK Set from a URL you trust, https only |
+| [`jwk/jwkhttp`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwk/jwkhttp) | A `jwt.KeySource` that fetches and caches a JWK Set from a configured HTTPS URL (HTTP allowed on loopback) |
 | [`dpop`](https://pkg.go.dev/github.com/picatz/jose/pkg/dpop) | Mint DPoP proofs and verify them, with replay, nonce and token binding checks |
 | [`dpop/dpophttp`](https://pkg.go.dev/github.com/picatz/jose/pkg/dpop/dpophttp) | An `http.RoundTripper` that adds proofs and retries on `use_dpop_nonce`, and server helpers |
 | [`jwtchain`](https://pkg.go.dev/github.com/picatz/jose/pkg/jwtchain) | Attenuation chains: capability tokens any holder can narrow offline (fewer audiences and scopes, sooner expiry, caveats, a new holder key), linked by digest or embedded, verified back to the issuer, and re-issued with RFC 8693 `act` lineage |
@@ -166,8 +166,7 @@ both a classical and a post-quantum signature.
 The experimental [`x/jwehpke`](x/jwehpke) package supports
 single-recipient HPKE encryption. Its draft wire format and API may change.
 
-Only the `*http` packages import `net/http`, so offline programs link no HTTP
-code. Asymmetric signing accepts any `crypto.Signer`, so keys held in
+The core JOSE packages work offline without importing `net/http`. Asymmetric signing accepts any `crypto.Signer`, so keys held in
 hardware (PIV, TPM, Secure Enclave) or a remote KMS sign like in-memory keys;
 JWE decryption accepts `jwe.KeyAgreement` and `crypto.Decrypter` likewise.
 
@@ -202,6 +201,10 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability and
 [CHANGELOG.md](CHANGELOG.md) for every API change.
 
 ## RFCs
+
+See [supported profiles and limits](docs/standards.md) for test vectors,
+interoperability coverage and runnable [ID token](pkg/jwt/oidc_example_test.go)
+and [DPoP resource server](pkg/dpop/example_test.go) examples.
 
 - [RFC 7515](https://datatracker.ietf.org/doc/html/rfc7515) (**JWS**) JSON Web Signature
 - [RFC 7516](https://datatracker.ietf.org/doc/html/rfc7516) (**JWE**) JSON Web Encryption
