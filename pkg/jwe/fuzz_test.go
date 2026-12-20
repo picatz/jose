@@ -1,6 +1,7 @@
 package jwe_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/picatz/jose/internal/base64url"
+	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
 	"github.com/picatz/jose/pkg/jwe"
 	"github.com/picatz/jose/pkg/jwk"
@@ -191,3 +193,37 @@ func FuzzDecrypt(f *testing.F) {
 }
 
 func encodeHeaderFuzz(s string) string { return encodeHeader(s) }
+
+// FuzzCompactRoundTrip checks that decrypting into scratch space never
+// aliases the message, even for empty plaintext or a failed first attempt.
+func FuzzCompactRoundTrip(f *testing.F) {
+	f.Add([]byte{})
+	f.Add([]byte("session data"))
+	key := make([]byte, 32)
+	h := header.Parameters{header.Algorithm: jwa.Direct, header.EncryptionAlgorithm: jwa.A256GCM}
+	d := jwe.Decrypter{Key: key, Algorithms: []jwa.Algorithm{jwa.Direct}, Encryptions: []jwa.ContentEncryption{jwa.A256GCM}}
+	f.Fuzz(func(t *testing.T, payload []byte) {
+		raw, err := jwe.Encrypt(h, payload, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := jwe.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Tag[0] ^= 1
+		if _, err := d.DecryptMessage(m); !errors.Is(err, jwe.ErrDecryption) {
+			t.Fatalf("modified tag: %v", err)
+		}
+		m.Tag[0] ^= 1
+		for range 2 {
+			got, err := d.DecryptMessage(m)
+			if err != nil || !bytes.Equal(got, payload) {
+				t.Fatalf("round trip failed: %v", err)
+			}
+			if len(got) > 0 {
+				got[0] ^= 1
+			}
+		}
+	})
+}
