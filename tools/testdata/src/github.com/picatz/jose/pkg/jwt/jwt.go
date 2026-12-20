@@ -5,3 +5,14 @@ type ClaimsSet map[string]any
 const Issuer = "iss"
 const Subject = "sub"
 const ID = "different"
+
+type Verifier struct {
+	Issuer, Audience       string
+	AnyIssuer, AnyAudience bool
+}
+type Token struct{ Claims ClaimsSet }
+
+func (*Verifier) Verify(any, string) (*Token, error)    { return nil, nil }
+func VerifyAs[T any](any, *Verifier, string) (T, error) { var t T; return t, nil }
+func Parse(string) (*Token, error)                      { return nil, nil }
+func NewContext(any, *Token) any                        { return nil }

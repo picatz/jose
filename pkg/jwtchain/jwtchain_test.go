@@ -650,7 +650,13 @@ func FuzzParse(f *testing.F) {
 		if !slices.Equal(again.Tokens(), c.Tokens()) {
 			t.Fatal("String() lost tokens")
 		}
-		_, _ = fx.policy().VerifyChain(t.Context(), c)
+		grant, err := fx.policy().VerifyChain(t.Context(), c)
+		if err != nil && grant != nil {
+			t.Fatal("VerifyChain returned a grant with an error")
+		}
+		if err == nil && grant == nil {
+			t.Fatal("VerifyChain succeeded without a grant")
+		}
 	})
 }
 
