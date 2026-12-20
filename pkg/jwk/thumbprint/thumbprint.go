@@ -1,10 +1,11 @@
 package thumbprint
 
 import (
+	"bytes"
 	"crypto"
+	"crypto/sha256"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/picatz/jose/internal/base64url"
 	"github.com/picatz/jose/pkg/jwk"
@@ -50,7 +51,8 @@ func Generate(value jwk.Key, h crypto.Hash) ([]byte, error) {
 	// line breaks before or after any syntactic elements and with the
 	// required members ordered lexicographically by the Unicode
 	// [UNICODE] code points of the member names.
-	var b strings.Builder
+	var b bytes.Buffer
+	b.Grow(128) // Fits a P-256 or Ed25519 thumbprint input.
 	b.WriteByte('{')
 	for i, name := range members {
 		v, ok := value[name].(string)
@@ -74,14 +76,15 @@ func Generate(value jwk.Key, h crypto.Hash) ([]byte, error) {
 	// 2. Hash the octets of the UTF-8 representation of this JSON object
 	// with a cryptographic hash function H. If none is specified, SHA-256
 	// is used.
-	if h == 0 {
-		h = crypto.SHA256
+	if h == 0 || h == crypto.SHA256 {
+		sum := sha256.Sum256(b.Bytes())
+		return sum[:], nil
 	}
 	if !h.Available() {
 		return nil, fmt.Errorf("thumbprint: hash %v is not available", h)
 	}
 	hash := h.New()
-	hash.Write([]byte(b.String()))
+	hash.Write(b.Bytes())
 	return hash.Sum(nil), nil
 }
 
