@@ -87,3 +87,10 @@ func Object(data []byte) (map[string]any, error) {
 	}
 	return obj, nil
 }
+
+// MarshalObject uses json/v2's native map[string]any encoder. Passing a
+// pointer to the interface lets it dispatch once for the whole object.
+func MarshalObject(obj map[string]any) ([]byte, error) {
+	var v any = obj
+	return json.Marshal(&v, wireOptions)
+}

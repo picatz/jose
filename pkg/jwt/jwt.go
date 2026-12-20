@@ -191,7 +191,7 @@ func (t *Token) sign(key any) error {
 	if typ != Type {
 		return fmt.Errorf("invalid JWT header type: %q", typ)
 	}
-	claimsBytes, err := strictjson.Marshal(t.Claims)
+	claimsBytes, err := strictjson.MarshalObject(t.Claims)
 	if err != nil {
 		return fmt.Errorf("failed to marshal claims: %w", err)
 	}

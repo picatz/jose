@@ -232,7 +232,7 @@ func (t *Signature) protectedSegment() (string, error) {
 	if segment, _, ok := strings.Cut(t.raw, "."); ok {
 		return segment, nil
 	}
-	data, err := strictjson.Marshal(t.Header)
+	data, err := strictjson.MarshalObject(t.Header)
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal header: %w", err)
 	}
