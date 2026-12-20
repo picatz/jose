@@ -75,3 +75,37 @@ func FuzzObject(f *testing.F) {
 		}
 	})
 }
+
+func TestMarshalObject(t *testing.T) {
+	type tagged struct {
+		ID int `json:"id,string"`
+	}
+	for _, obj := range []map[string]any{
+		nil, {},
+		{"z": int64(1<<60 + 1), "a": "<>&\u2028", "\U00010000": true, "\ue000": false},
+		{"tag": tagged{42}, "n": json.Number("1.20"), "raw": json.RawMessage(`{"jkt":"key"}`)},
+		{"nil": []string(nil), "nested": []any{nil, map[string]any{"float": 1e-7}}},
+		{"bad": json.RawMessage(`{"a":1,"a":2}`)},
+		{"\xff": 1}, {"bad": "\xff"},
+	} {
+		checkMarshalObject(t, obj)
+	}
+}
+
+func checkMarshalObject(t *testing.T, obj map[string]any) {
+	t.Helper()
+	type named map[string]any
+	want, werr := Marshal(named(obj))
+	got, err := MarshalObject(obj)
+	if (err == nil) != (werr == nil) || err == nil && string(got) != string(want) {
+		t.Fatalf("MarshalObject = %q, %v; Marshal = %q, %v", got, err, want, werr)
+	}
+}
+
+func FuzzMarshalObject(f *testing.F) {
+	f.Add("name", "value", 1.25)
+	f.Add("alg", "Ed25519", 1e-20)
+	f.Fuzz(func(t *testing.T, k, v string, n float64) {
+		checkMarshalObject(t, map[string]any{k: v, "nested": []any{n, map[string]any{v: k}}})
+	})
+}
