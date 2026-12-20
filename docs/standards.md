@@ -15,6 +15,27 @@ alone authenticates nothing.
 | ML-DSA (9964) | ML-DSA-44, -65 and -87 with [AKP keys](../pkg/jwk/doc.go). Check token and HTTP header size limits before deployment. | [Node.js interop](../pkg/node_interop_test.go) |
 | [HPKE drafts](../x/jwehpke/doc.go) | Experimental single-recipient Base mode, including post-quantum and hybrid suites. The wire format may change. | [Vectors](../x/jwehpke/vectors_test.go) |
 
+## Post-quantum interoperability
+
+[The JOSE registry](https://www.iana.org/assignments/jose/jose.xhtml)
+lists ML-DSA-44, -65 and -87 under RFC 9964. A DPoP proof carries both a
+public key and a signature. The [Node.js fixtures](../pkg/testdata/node/vectors.json)
+produce proofs of 5,893, 8,216 and 11,111 bytes respectively. Actual
+lengths vary with claims and headers. Set a finite proof limit and account for the
+access token and other headers at each HTTP hop.
+
+The [HPKE vectors](../x/jwehpke/vectors_test.go) cover
+[hpke-encrypt-22](https://www.ietf.org/archive/id/draft-ietf-jose-hpke-encrypt-22.html)
+and [hpke-pq-pqt-02](https://www.ietf.org/archive/id/draft-ietf-jose-hpke-pq-pqt-02.html).
+HPKE-8, -9 and -10 combine ML-KEM with P-256, X25519 and P-384 respectively.
+HPKE-12 and -13 use ML-KEM alone. These suites encrypt messages.
+
+[RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) specifies composite
+ML-DSA for X.509. Its [JOSE binding](https://www.ietf.org/archive/id/draft-ietf-jose-pq-composite-sigs-07.html)
+is still a draft. This module does not implement it ([issue 39](https://github.com/picatz/jose/issues/39)).
+Do not substitute two signatures in a JSON JWS. [JSON.Verify](../pkg/jws/json.go)
+can succeed with just one valid signature.
+
 ## Reproducing the checks
 
 Run `go test -race ./...` from the repository root for the examples, vectors

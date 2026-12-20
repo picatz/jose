@@ -40,6 +40,10 @@ timings are advisory. Confirm changes on a quiet machine.
   picatz/jose. Compare only matching wire algorithms.
 - BenchmarkJWE compares compact direct A256GCM with go-jose for 256-byte
   and 4 KiB messages. Both decrypt the same input, including parsing.
+- [BenchmarkPostQuantum](../x/jwehpke/pq_test.go) measures compact HPKE
+  encryption and decryption at 256 bytes and 16 KiB. The five pure and hybrid
+  ML-KEM suites run in both integrated and key encryption modes. Each suite
+  uses its own key. Key generation is outside the timer.
 - BenchmarkCachedJWKS compares parallel ES256 verification with jwx over
   eight rotating key IDs. Each HTTP cache is warmed before timing. Any
   fetch during the measurement fails the benchmark.

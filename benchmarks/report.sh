@@ -21,3 +21,11 @@ run '^BenchmarkJWT$/alg=(Ed25519|ML-DSA-.*)$' 4
 run '^BenchmarkJWE$' 4
 run '^BenchmarkCachedJWKS$' 4
 run '^BenchmarkJWT$/alg=HS256$/./Parallel' 1,2,4
+
+# The experimental HPKE package lives in the parent module.
+go -C .. test -run '^$' -bench '^BenchmarkPostQuantum$' -cpu 4 -benchmem \
+  -benchtime 150ms -count 6 ./x/jwehpke > "$tmp/hpke" || {
+    cat "$tmp/hpke"
+    exit 1
+  }
+go tool benchstat "$tmp/hpke"
