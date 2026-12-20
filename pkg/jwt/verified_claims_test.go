@@ -1,8 +1,11 @@
 package jwt_test
 
 import (
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,5 +96,25 @@ func TestVerifiedFractionalDates(t *testing.T) {
 	now = boundary
 	if _, err := f.verifier.Verify(t.Context(), raw); !errors.Is(err, jwt.ErrExpired) {
 		t.Fatalf("at expiry: %v", err)
+	}
+}
+
+func TestOverflowErrorOrder(t *testing.T) {
+	f := newVerifierFixture(t)
+	signed := f.sign(t, func(_ jws.Header, claims map[string]any) { claims["limit"] = json.Number("1e400") })
+	f.verifier.Keys = jwt.Keys{}
+	if _, err := f.verifier.Verify(t.Context(), signed); !errors.Is(err, jwt.ErrSignature) {
+		t.Fatalf("without matching key: %v", err)
+	}
+	f.verifier.Keys = keySourceFunc(func(context.Context, string) ([]jwt.Key, error) {
+		t.Fatal("key lookup before syntax checks")
+		return nil, nil
+	})
+	parts := strings.Split(signed, ".")
+	for _, input := range []string{`{"n":1e400,"n":0}`, `{"n":1e400} {}`, `{"n":1e400,`, `[1e400]`} {
+		parts[1] = base64.RawURLEncoding.EncodeToString([]byte(input))
+		if _, err := f.verifier.Verify(t.Context(), strings.Join(parts, ".")); !errors.Is(err, jwt.ErrFormat) {
+			t.Fatalf("%s: %v", input, err)
+		}
 	}
 }
