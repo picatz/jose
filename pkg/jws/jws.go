@@ -213,95 +213,41 @@ func (t *Signature) compact() (string, error) {
 		signatureB64 := base64url.Encode(t.Signature)
 		return encodedHeader + ".." + signatureB64, nil
 	}
-	return t.computeString()
+	input, err := t.signingInput()
+	if err != nil {
+		return "", err
+	}
+	t.raw = input + "." + base64url.Encode(t.Signature)
+	return t.raw, nil
 }
 
-// protectedSegment returns the encoded protected header: as received when
-// parsed or signed, otherwise freshly marshaled.
+// Preserve the protected header exactly as signed or received. Equivalent
+// JSON can have different bytes, for example when a sender adds whitespace.
 func (t *Signature) protectedSegment() (string, error) {
 	if t.encodedHeader != "" {
 		return t.encodedHeader, nil
 	}
-	headerBytes, err := strictjson.Marshal(t.Header)
+	if segment, _, ok := strings.Cut(t.raw, "."); ok {
+		return segment, nil
+	}
+	data, err := strictjson.Marshal(t.Header)
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal header: %w", err)
 	}
-	headerB64 := base64url.Encode(headerBytes)
-	return headerB64, nil
+	return base64url.Encode(data), nil
 }
 
-// computeString computes the string representation of the JWS token.
-func (t *Signature) computeString() (string, error) {
-	headerBytes, err := strictjson.Marshal(t.Header)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal header: %w", err)
-	}
-
-	headerB64 := base64url.Encode(headerBytes)
-
-	// Handle empty payload - base64url encoding of empty octets is empty string
-	var payloadB64 string
-	if len(t.Payload) == 0 {
-		payloadB64 = ""
-	} else {
-		payloadB64 = base64url.Encode(t.Payload)
-	}
-
-	signatureB64 := ""
-	if len(t.Signature) > 0 {
-		signatureB64 = base64url.Encode(t.Signature)
-	}
-
-	result := headerB64 + "." + payloadB64 + "." + signatureB64
-	t.raw = result
-	return result, nil
-}
-
-// signingInput returns the JWS Signing Input as defined in RFC 7515.
-// Format: ASCII(BASE64URL(UTF8(JWS Protected Header)) || '.' || BASE64URL(JWS Payload))
-//
-// A parsed JWS keeps the exact encoded segments it arrived with, because
-// another implementation may order or space its header members differently;
-// re-serializing them would change the signing input. See
-// https://www.rfc-editor.org/rfc/rfc7515.html#section-5.2 (steps 1-8 operate
-// on the received encoded values).
-//
-// With an unencoded payload ("b64": false) the payload octets follow the
-// '.' as they are (https://www.rfc-editor.org/rfc/rfc7797#section-3).
+// signingInput covers the current payload, so editing it after parsing
+// invalidates the signature. Strict base64url has a unique encoding.
 func (t *Signature) signingInput() (string, error) {
-	if t.unencoded {
-		encodedHeader, err := t.protectedSegment()
-		if err != nil {
-			return "", err
-		}
-		return encodedHeader + "." + string(t.Payload), nil
-	}
-	if t.raw != "" {
-		// Keep the received header segment, but always encode Payload as
-		// it is now, so changing Payload after Parse cannot leave a stale
-		// signature verifying (decoding is canonical, so an unchanged
-		// Payload re-encodes to the received segment).
-		if i := strings.IndexByte(t.raw, '.'); i >= 0 {
-			return t.raw[:i] + "." + base64url.Encode(t.Payload), nil
-		}
-	}
-
-	headerBytes, err := strictjson.Marshal(t.Header)
+	protected, err := t.protectedSegment()
 	if err != nil {
-		return "", fmt.Errorf("failed to marshal header: %w", err)
+		return "", err
 	}
-
-	headerB64 := base64url.Encode(headerBytes)
-
-	// Handle empty payload - base64url encoding of empty octets is empty string
-	var payloadB64 string
-	if len(t.Payload) == 0 {
-		payloadB64 = ""
-	} else {
-		payloadB64 = base64url.Encode(t.Payload)
+	if t.unencoded {
+		return protected + "." + string(t.Payload), nil
 	}
-
-	return headerB64 + "." + payloadB64, nil
+	return protected + "." + base64url.Encode(t.Payload), nil
 }
 
 // Sign computes and sets the signature for the JWS token using the given key.
@@ -446,6 +392,12 @@ func (t *Signature) Verify(key any) error {
 		return fmt.Errorf("failed to compute signing input: %w", err)
 	}
 
+	return t.verifyInput(alg, key, signingInput)
+}
+
+// verifyInput checks a signature over the signing input shared by the
+// compact and JSON serializations (RFC 7515 §5.2).
+func (t *Signature) verifyInput(alg jwa.Algorithm, key any, signingInput string) error {
 	switch alg {
 	case jwa.HS256:
 		return t.hmacVerify(crypto.SHA256, key, signingInput)
@@ -801,16 +753,14 @@ func (t *Signature) eddsaVerify(alg jwa.Algorithm, key any, signingInput string)
 
 	// Both identifiers use the same primitive. A caller editing Header
 	// after parsing must not be able to relabel a valid signature.
-	if t.raw != "" || t.encodedHeader != "" {
-		segment, _, _ := strings.Cut(signingInput, ".")
-		data, err := base64url.Decode(segment)
-		var protected Header
-		if err != nil || strictjson.Unmarshal(data, &protected) != nil {
-			return fail(ErrFormat, "invalid protected header")
-		}
-		if signed, err := protected.Algorithm(); err != nil || signed != alg {
-			return fail(ErrAlgorithm, "algorithm differs from protected header")
-		}
+	segment, _, _ := strings.Cut(signingInput, ".")
+	data, err := base64url.Decode(segment)
+	var protected Header
+	if err != nil || strictjson.Unmarshal(data, &protected) != nil {
+		return fail(ErrFormat, "invalid protected header")
+	}
+	if signed, err := protected.Algorithm(); err != nil || signed != alg {
+		return fail(ErrAlgorithm, "algorithm differs from protected header")
 	}
 
 	if len(publicKey) != ed25519.PublicKeySize {

@@ -2,7 +2,9 @@ package jws_test
 
 import (
 	"crypto"
+	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -454,5 +456,44 @@ func TestECDSAHighSVerifies(t *testing.T) {
 	}
 	if err := parsed.Verify(&key.PublicKey); err != nil {
 		t.Fatalf("high-s variant: %v", err)
+	}
+}
+
+// Both serializations must verify the same bytes, even when the protected
+// header uses whitespace that re-marshaling would remove.
+func TestJSONSigningInput(t *testing.T) {
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	protected := base64url.Encode([]byte(`{ "alg": "Ed25519" }`))
+	payload := base64url.Encode([]byte("message"))
+	input := protected + "." + payload
+	signature := base64url.Encode(ed25519.Sign(private, []byte(input)))
+	wire, err := json.Marshal(map[string]string{"protected": protected, "payload": payload, "signature": signature})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := jws.ParseJSON(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parsed.Verify(public, jwa.Ed25519); err != nil {
+		t.Fatal(err)
+	}
+	compact, err := parsed.Compact(0)
+	if err != nil || compact != input+"."+signature {
+		t.Fatalf("Compact() = %q, %v", compact, err)
+	}
+	sig, err := jws.Parse(compact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sig.Verify(public); err != nil {
+		t.Fatal(err)
+	}
+	parsed.Signatures[0].Protected[header.Algorithm] = jwa.EdDSA
+	if _, err := parsed.Verify(public, jwa.EdDSA); !errors.Is(err, jws.ErrNoValidSignature) {
+		t.Fatalf("changed alg: %v", err)
 	}
 }
