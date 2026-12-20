@@ -124,6 +124,8 @@ For [typed application claims](pkg/jwt/typed_test.go), use
 `jwt.VerifyAs[Claims](ctx, &verifier, raw)` with explicit JSON tags.
 Check required fields and authorization rules after verification. Use
 `jwt.AudienceList` for an `aud` field that can hold one or several audiences.
+For reusable requirements, [compose checks](pkg/jwt/checks_test.go) with
+`jwt.TypedVerifier[Claims]`. A failed check returns no claims.
 
 ## Post-quantum signatures
 
