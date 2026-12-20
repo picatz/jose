@@ -1,6 +1,7 @@
 name: Test
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -35,6 +36,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-go@v7.1.0
         with:
           go-version: ${{ matrix.go }}
@@ -66,6 +68,18 @@ jobs:
           go build -o "$RUNNER_TEMP/josevet" ./cmd/josevet
           cd ..
           go vet -vettool="$RUNNER_TEMP/josevet" ./pkg/jwa
+      - name: Check public API compatibility
+        if: matrix.go == 'stable' && github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          go build -C tools -o "$RUNNER_TEMP/apidiff" golang.org/x/exp/cmd/apidiff
+          mkdir "$RUNNER_TEMP/base"
+          git archive "$BASE" | tar -x -C "$RUNNER_TEMP/base"
+          (cd "$RUNNER_TEMP/base" && "$RUNNER_TEMP/apidiff" -m -w "$RUNNER_TEMP/base.api" github.com/picatz/jose)
+          "$RUNNER_TEMP/apidiff" -m -incompatible "$RUNNER_TEMP/base.api" github.com/picatz/jose | tee "$RUNNER_TEMP/changes"
+          test ! -s "$RUNNER_TEMP/changes"
       - run: go vet ./...
       # -short skips the tests that fetch public JWK Sets, so CI is hermetic.
       - run: go test -race -short ./...
@@ -79,3 +93,73 @@ jobs:
             echo "a core package imports net/http; HTTP helpers belong in the *http packages" >&2
             exit 1
           fi
+
+  arm64:
+    name: Go stable (arm64)
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: go test -short ./...
+
+  fuzz:
+    if: github.event_name == 'schedule'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Exercise parsers, verification and replay cache
+        shell: bash
+        run: |
+          fuzz() {
+            go test -short -run '^$' -fuzz "^$2$" -fuzztime=45s -parallel=2 "./$1"
+          }
+          fuzz internal/strictjson FuzzObject
+          fuzz pkg/jwt FuzzVerifiedNumber
+          fuzz pkg/jws FuzzParseJSON
+          fuzz pkg/jwe FuzzCompactRoundTrip
+          fuzz pkg/jwk FuzzParseSet
+          fuzz pkg/dpop FuzzReplayCache
+          fuzz pkg/dpop FuzzVerify
+
+  performance:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Compare JWT performance with the previous revision
+        shell: bash
+        run: |
+          bash benchmarks/compare.sh HEAD^ | tee "$RUNNER_TEMP/report"
+          {
+            echo '### JWT performance'
+            echo '```'
+            cat "$RUNNER_TEMP/report"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
