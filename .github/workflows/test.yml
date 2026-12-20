@@ -48,6 +48,14 @@ jobs:
             exit 1
           fi
           go mod tidy -diff
+      - name: Test cross-library interoperability
+        if: matrix.go == 'stable'
+        working-directory: benchmarks
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          go test -race ./...
+          go test -race -run '^$' -bench '^BenchmarkJWT$/././Parallel' -benchtime=16x -cpu=4
       - name: Test optional JOSE analyzers
         if: matrix.go == 'stable'
         working-directory: tools
