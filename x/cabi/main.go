@@ -9,6 +9,7 @@ import "C"
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json/jsontext"
 	"math"
 	"strings"
 	"sync"
@@ -104,6 +105,15 @@ func jose_v1_new_jwks(algorithm C.jose_v1_input, algLen C.size_t, data C.jose_v1
 
 //export jose_v1_subject
 func jose_v1_subject(handle C.jose_v1_handle, token C.jose_v1_input, tokenLen C.size_t, out *C.uint8_t, capacity C.size_t) (result C.int32_t) {
+	return verifyBearer(handle, token, tokenLen, out, capacity, false)
+}
+
+//export jose_v1_claims
+func jose_v1_claims(handle C.jose_v1_handle, token C.jose_v1_input, tokenLen C.size_t, out *C.uint8_t, capacity C.size_t) (result C.int32_t) {
+	return verifyBearer(handle, token, tokenLen, out, capacity, true)
+}
+
+func verifyBearer(handle C.jose_v1_handle, token C.jose_v1_input, tokenLen C.size_t, out *C.uint8_t, capacity C.size_t, all bool) (result C.int32_t) {
 	defer func() {
 		if recover() != nil {
 			result = C.JOSE_V1_INTERNAL
@@ -126,7 +136,20 @@ func jose_v1_subject(handle C.jose_v1_handle, token C.jose_v1_input, tokenLen C.
 			return C.JOSE_V1_UNAVAILABLE
 		}
 	}
-	claims, err := v.VerifyBearer(context.Background(), text(token, tokenLen))
+	raw := text(token, tokenLen)
+	if all {
+		verifier := jwt.TypedVerifier[jsontext.Value]{Verifier: v.Verifier}
+		payload, err := verifier.VerifyBearer(context.Background(), raw)
+		if err != nil {
+			return C.JOSE_V1_REJECTED
+		}
+		if C.size_t(len(payload)) > capacity {
+			return C.JOSE_V1_SHORT
+		}
+		copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), len(payload)), payload)
+		return C.int32_t(len(payload))
+	}
+	claims, err := v.VerifyBearer(context.Background(), raw)
 	if err != nil || !validText(claims.Subject) {
 		return C.JOSE_V1_REJECTED
 	}
