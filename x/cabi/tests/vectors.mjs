@@ -1,5 +1,5 @@
 // Generate fresh credentials offline with an independent Ed25519 implementation.
-import { constants, generateKeyPairSync, sign } from "node:crypto";
+import { constants, createHash, generateKeyPairSync, sign } from "node:crypto";
 import { writeFileSync } from "node:fs";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -51,3 +51,17 @@ for (const size of [44, 65, 87]) {
   vector("ML-DSA-" + size, generateKeyPairSync("ml-dsa-" + size), null);
 }
 writeFileSync("build/algorithms", rows.join("\n") + "\n");
+
+// Public data only. Re-publish the first key under a different ID to
+// check that revocation follows the key across aliases.
+const next = generateKeyPairSync("ed25519");
+const first = { ...publicKey.export({format: "jwk"}), kid: "first" };
+const second = { ...next.publicKey.export({format: "jwk"}), kid: "second" };
+const alias = { ...first, kid: "alias" };
+const set = (...keys) => JSON.stringify({keys});
+const canonical = JSON.stringify({crv: first.crv, kty: first.kty, x: first.x});
+writeFileSync("build/rotation", [
+  set(first), set(first, second), set(second), set(alias, second),
+  jwt({}, {kid: "first"}), jwt({}, {kid: "second"}, next.privateKey),
+  jwt({}, {kid: "alias"}), createHash("sha256").update(canonical).digest("base64url"),
+].join("\n") + "\n");

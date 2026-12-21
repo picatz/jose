@@ -15,8 +15,16 @@ var errKeys = errors.New("invalid verification key set")
 // Accept complete, single-algorithm signing sets only. Skipping a key
 // silently would change the meaning of an issuer's configuration.
 func parseKeys(data []byte, alg jwa.Algorithm) (jwt.Keys, error) {
+	keys, err := parseSnapshot(data, alg)
+	if err != nil || len(keys) == 0 {
+		return nil, errKeys
+	}
+	return keys, nil
+}
+
+func parseSnapshot(data []byte, alg jwa.Algorithm) (jwt.Keys, error) {
 	set, err := jwk.ParseSet(data)
-	if err != nil || len(set.Keys) == 0 || len(set.Keys) > jwt.MaxCandidateKeys {
+	if err != nil || len(set.Keys) > jwt.MaxCandidateKeys {
 		return nil, errKeys
 	}
 	keys, err := jwt.KeysFromSet(set)

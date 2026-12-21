@@ -20,6 +20,8 @@ enum {
     JOSE_V1_REJECTED = -3,
     JOSE_V1_SHORT = -4,
     JOSE_V1_INTERNAL = -5,
+    JOSE_V1_UNAVAILABLE = -6,
+    JOSE_V1_STALE = -7,
     JOSE_V1_MAX_BYTES = 16384,
     JOSE_V1_MAX_JWKS = 65536
 };
@@ -38,6 +40,19 @@ jose_v1_handle jose_v1_new_jwks(jose_v1_input algorithm, size_t alg_len,
                                 jose_v1_input jwks, size_t jwks_len,
                                 jose_v1_input issuer, size_t issuer_len,
                                 jose_v1_input audience, size_t audience_len);
+
+/* A dynamic verifier starts unavailable. Publish authenticated snapshots
+ * with increasing positive revisions and an exclusive Unix seconds deadline.
+ * An explicit empty keys array withdraws all keys. */
+jose_v1_handle jose_v1_new_source(jose_v1_input algorithm, size_t alg_len,
+                                  jose_v1_input issuer, size_t issuer_len,
+                                  jose_v1_input audience, size_t audience_len);
+int32_t jose_v1_publish(jose_v1_handle handle, uint64_t revision, int64_t until,
+                        jose_v1_input jwks, size_t jwks_len);
+
+/* Permanently block the base64url SHA-256 JWK thumbprint on this dynamic
+ * handle, including all aliases and future snapshots. Trusted input only. */
+int32_t jose_v1_revoke_key(jose_v1_handle handle, jose_v1_input id, size_t id_len);
 
 /* Positive UTF-8 subject length or negative error. No trailing NUL.
  * On failure output is untouched. JOSE_V1_MAX_BYTES always suffices.
