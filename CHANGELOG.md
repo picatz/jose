@@ -5,6 +5,9 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- JWE decryption rejects nil messages and applies the parser's 16-recipient
+  limit to in-memory JSON messages as well. Both return `jwe.ErrMalformed`.
+
 - `jwe.Decrypter.DecryptJSONWithAAD` checks the caller's expected external
   authenticated data before releasing plaintext.
 

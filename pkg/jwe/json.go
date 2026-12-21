@@ -298,7 +298,8 @@ func supportedKeyManagement(alg jwa.Algorithm) bool {
 // DecryptJSON tries the recipients of j in order with d.Key and returns the plaintext
 // and the index of the recipient that decrypted. A single key is tried
 // against every recipient, so a JWE addressed to several recipients
-// decrypts for each of them with their own key.
+// decrypts for each of them with their own key. A nil message or more
+// than 16 recipients returns [ErrMalformed] before trying any key.
 //
 // Recipients whose "alg" is not allowed by d.Algorithms or is not implemented
 // (RSA1_5, PBES2, A*GCMKW) are skipped; if none remain, Decrypt returns
@@ -315,6 +316,9 @@ func supportedKeyManagement(alg jwa.Algorithm) bool {
 //
 // https://www.rfc-editor.org/rfc/rfc7516#section-5.2
 func (d Decrypter) DecryptJSON(j *JSON) (plaintext []byte, recipient int, err error) {
+	if j == nil || len(j.Recipients) > maxRecipients {
+		return nil, -1, ErrMalformed
+	}
 	key := d.Key
 	if key == nil {
 		return nil, -1, fmt.Errorf("%w: DecryptJSON needs a key", ErrUnsupported)
