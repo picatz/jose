@@ -26,3 +26,5 @@ race: vectors
 
 sanitize:
 	$(MAKE) test GOFLAGS_NATIVE=-asan CFLAGS='-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie'
+
+include clients.mk
