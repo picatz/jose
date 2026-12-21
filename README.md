@@ -126,6 +126,14 @@ Check required fields and authorization rules after verification. Use
 `jwt.AudienceList` for an `aud` field that can hold one or several audiences.
 For reusable requirements, [compose checks](pkg/jwt/checks_test.go) with
 `jwt.TypedVerifier[Claims]`. A failed check returns no claims.
+
+For short-lived credentials, set `Verifier.MaxLifetime` to bound the
+signed interval from issuance to expiry. Clock skew still applies when
+checking the current time. Use separate verifiers for [OIDC ID tokens](pkg/jwt/oidc_example_test.go)
+and [JWT access tokens](pkg/jwt/lifetime_test.go), each with its own
+audience, type and application checks.
+Use `jws.New` to sign an explicit `at+jwt` payload. `jwt.New` requires `JWT`.
+
 For HTTP servers, [`jwthttp.RequireBearer`](pkg/jwt/jwthttp/handler_test.go)
 passes verified claims directly to a handler. It rejects tokens carrying `cnf`.
 Check resource permissions in the handler.
@@ -145,7 +153,7 @@ a rejected token on a 401 Bearer `invalid_token` challenge. The next request
 refreshes it. A generic 401 or a 403 leaves the cache alone.
 
 See the [protocol examples](examples/interop) for Connect and gRPC clients,
-a [grpc-go unary interceptor](examples/interop/grpc.go), and RPC error
+[grpc-go interceptors](examples/interop/grpc.go), and RPC error
 handling over TLS. Pass all Authorization values to
 [`jwthttp.VerifyAuthorization`](pkg/jwt/jwthttp/handler_test.go). The examples use
 a separate module so applications can choose their own dependencies.

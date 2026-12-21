@@ -37,7 +37,8 @@ func ExampleVerifier_idToken() {
 	// The client requires a known key ID in this issuer's trusted key set.
 	keys := map[string][]jwt.Key{"current": {{ID: "current", Public: public, Algorithm: jwa.Ed25519}}}
 	v := jwt.Verifier{
-		Issuer: issuer, Audience: clientID, Algorithms: []jwa.Algorithm{jwa.Ed25519},
+		MaxLifetime: 5 * time.Minute,
+		Issuer:      issuer, Audience: clientID, Algorithms: []jwa.Algorithm{jwa.Ed25519},
 		Keys: jwt.KeySourceFunc(func(ctx context.Context, kid string) ([]jwt.Key, error) {
 			return keys[kid], ctx.Err()
 		}),
