@@ -1,10 +1,12 @@
 package jws
 
 import (
+	"encoding/json/v2"
 	"fmt"
 	"maps"
 	"reflect"
 	"slices"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/base64url"
@@ -133,7 +135,9 @@ type jsonWireSig struct {
 	Signature *string        `json:"signature"`
 }
 
-var envelope = strictjson.Envelope[jsonWireSig]()
+// Compact-only programs need no JSON serialization envelope.
+var envelope json.Options
+var envelopeOnce sync.Once
 
 // maxSignatures bounds the signatures of a JSON serialization, so a message
 // cannot make Verify do unbounded work.
@@ -153,6 +157,7 @@ const maxSignatures = 16
 // (RFC 7797) are not supported.
 func ParseJSON(data []byte) (*JSON, error) {
 	var wire jsonWire
+	envelopeOnce.Do(func() { envelope = strictjson.Envelope[jsonWireSig]() })
 	if err := strictjson.Unmarshal(data, &wire, envelope); err != nil {
 		return nil, fail(ErrFormat, "invalid JSON serialization: %w", err)
 	}
