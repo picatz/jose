@@ -1,0 +1,4 @@
+module CJose {
+    header "jose.h"
+    export *
+}

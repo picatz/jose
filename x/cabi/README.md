@@ -68,3 +68,27 @@ still enforce authorization, replay and revocation policy.
 - Keep the Go shared library loaded for the process lifetime. Initialize
   in each worker after spawning. Do not fork a running Go runtime and
   continue using it in the child. Use a fresh process image.
+
+## Language examples
+
+Run `make clients` for all five non-C clients or choose one target.
+Each target loads the same shared library and generates new Ed25519
+fixtures with Node. No package registry or real credentials are needed.
+
+| Target | Client | Handle lifetime |
+| --- | --- | --- |
+| `make test` | [C17](tests/verify.c) | Explicit close after use |
+| `make python` | [Python 3.10+ ctypes](clients/python_example.py) | Context manager |
+| `make node` | [JavaScript](clients/verifier.mjs) and [TypeScript](clients/verify.mts) via [Node-API](clients/addon.c) | Explicit close in a finally block |
+| `make rust` | [Rust 2024](clients/verify.rs) | Single owner with Drop |
+| `make swift` | [Swift 6](clients/verify.swift) via a [Clang module](include/module.modulemap) | ARC and deinit |
+
+The Node target needs the Node headers and TypeScript 5.9+ on PATH.
+Set NODE_INCLUDE to the directory containing node_api.h if needed.
+It compiles and runs the typed client alongside the JavaScript tests.
+Use the [WebAssembly example](../../examples/wasm) for browsers.
+
+The wrappers distinguish rejected credentials from configuration and
+lifecycle errors. Each concurrent invocation owns its output storage.
+Native calls are synchronous. Move sustained work off the event loop.
+These are source examples for trusted hosts, not published packages.
