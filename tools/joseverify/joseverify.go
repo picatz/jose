@@ -111,6 +111,7 @@ func discarded(pass *analysis.Pass, expr ast.Expr) {
 		root + "pkg/dpop.Verifier.Verify",
 		root + "pkg/jwtchain.Policy.Verify", root + "pkg/jwtchain.Policy.VerifyChain",
 		root + "pkg/jwe.Decrypter.Decrypt", root + "pkg/jwe.Decrypter.DecryptMessage", root + "pkg/jwe.Decrypter.DecryptJSON",
+		root + "pkg/jwe.Decrypter.DecryptJSONWithAAD",
 		root + "x/jwehpke.Suite.Decrypt", root + "x/jwehpke.Suite.DecryptJSON":
 		pass.ReportRangef(call, "discarded error from %s.%s", fn.Pkg().Name(), name)
 	}

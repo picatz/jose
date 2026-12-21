@@ -531,10 +531,23 @@ func TestJSONEmptyAAD(t *testing.T) {
 			if got, _, err := d.DecryptJSON(parsed); err != nil || string(got) != "message" {
 				t.Fatalf("%s: got %q, %v", name, got, err)
 			}
+			for _, expected := range [][]byte{nil, {}, []byte("context"), []byte("another")} {
+				got, index, err := d.DecryptJSONWithAAD(parsed, expected)
+				if (aad == nil) == (expected == nil) && bytes.Equal(aad, expected) {
+					if err != nil || index != 0 || string(got) != "message" {
+						t.Fatalf("%s: matching context: %q, %d, %v", name, got, index, err)
+					}
+				} else if !errors.Is(err, jwe.ErrDecryption) || index != -1 || got != nil {
+					t.Fatalf("%s: unexpected context: %q, %d, %v", name, got, index, err)
+				}
+			}
 			if parsed.AAD == nil {
 				parsed.AAD = []byte{}
 			} else {
 				parsed.AAD = nil
+			}
+			if got, index, err := d.DecryptJSONWithAAD(parsed, parsed.AAD); got != nil || index != -1 || !errors.Is(err, jwe.ErrDecryption) {
+				t.Fatalf("%s: unauthenticated context: %v", name, err)
 			}
 			if _, _, err := d.DecryptJSON(parsed); !errors.Is(err, jwe.ErrDecryption) {
 				t.Fatalf("%s: changing AAD presence: %v", name, err)

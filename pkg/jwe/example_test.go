@@ -90,7 +90,7 @@ func ExampleEncryptJSON() {
 		header.Parameters{header.EncryptionAlgorithm: jwa.A128GCM},
 		nil,
 		[]byte("for both of you"),
-		nil, // omit "aad" (use []byte{} to authenticate an empty field)
+		[]byte("orders/42"), // public resource identifier
 		jwe.RecipientKey{Header: header.Parameters{header.Algorithm: jwa.A128KW, header.KeyID: "alice"}, Key: shared},
 		jwe.RecipientKey{Header: header.Parameters{header.Algorithm: jwa.ECDHESA128KW, header.KeyID: "bob"}, Key: bob.PublicKey()},
 	)
@@ -110,7 +110,8 @@ func ExampleEncryptJSON() {
 		if err != nil {
 			panic(err)
 		}
-		plaintext, index, err := d.DecryptJSON(received)
+		// Derive the expected context independently from the request.
+		plaintext, index, err := d.DecryptJSONWithAAD(received, []byte("orders/42"))
 		if err != nil {
 			panic(err)
 		}

@@ -40,6 +40,7 @@ func discarded(v *V, s *jws.Signature, m *jws.JSON, d jwe.Decrypter, p *dpop.Ver
 	c.VerifyChain(nil, nil)             // want "discarded error from jwtchain.Policy.VerifyChain"
 	_, _, _ = d.Decrypt("")             // want "discarded error from jwe.Decrypter.Decrypt"
 	d.DecryptMessage(nil)               // want "discarded error from jwe.Decrypter.DecryptMessage"
+	d.DecryptJSONWithAAD(nil, nil)      // want "discarded error from jwe.Decrypter.DecryptJSONWithAAD"
 	d.DecryptJSON(nil)                  // want "discarded error from jwe.Decrypter.DecryptJSON"
 	h.Decrypt(nil, "")                  // want "discarded error from jwehpke.Suite.Decrypt"
 	h.DecryptJSON(nil, nil, nil)        // want "discarded error from jwehpke.Suite.DecryptJSON"
