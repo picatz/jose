@@ -92,3 +92,19 @@ func BenchmarkSignProof(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkSignProofParallel models concurrent requests from a shared client.
+func BenchmarkSignProofParallel(b *testing.B) {
+	signer := newSigner(b, newP256(b))
+	opts := dpop.ProofOptions{AccessToken: "opaque-access-token", Nonce: "server-nonce"}
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			if _, err := signer.Proof(http.MethodGet, "https://api.example.com/orders?limit=20", opts); err != nil {
+				b.Error(err)
+				return
+			}
+		}
+	})
+}
