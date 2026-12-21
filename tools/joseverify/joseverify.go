@@ -126,6 +126,7 @@ func policy(pass *analysis.Pass, lit *ast.CompositeLit) {
 	if !ok || named.Obj().Name() != "Verifier" || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != jwtPath {
 		return
 	}
+	checkAlgorithms(pass, lit)
 	fields := make(map[string]ast.Expr)
 	for _, el := range lit.Elts {
 		if kv, ok := el.(*ast.KeyValueExpr); ok {

@@ -21,3 +21,14 @@ func TestVerify(t *testing.T) {
 	t.Cleanup(func() { a.Flags.Set("parsedclaims", "false") })
 	analysistest.Run(t, dir, a, "readclaims")
 }
+
+func TestAlgorithmPolicy(t *testing.T) {
+	dir := analysistest.TestData()
+	a := joseverify.Analyzer
+	analysistest.Run(t, dir, a, "verification")
+	if err := a.Flags.Set("keyalg", "true"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Flags.Set("keyalg", "false") })
+	analysistest.Run(t, dir, a, "keyalg")
+}
