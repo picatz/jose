@@ -134,6 +134,7 @@ func policy(pass *analysis.Pass, lit *ast.CompositeLit) {
 			}
 		}
 	}
+	checkAlgorithms(pass, fields)
 	for _, field := range []string{"Issuer", "Audience"} {
 		skip := fields["Any"+field]
 		flag := pass.TypesInfo.Types[skip].Value

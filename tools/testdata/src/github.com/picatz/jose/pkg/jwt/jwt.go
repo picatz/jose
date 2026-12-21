@@ -7,6 +7,8 @@ const Subject = "sub"
 const ID = "different"
 
 type Verifier struct {
+	Algorithms             []Algorithm
+	Keys                   any
 	Issuer, Audience       string
 	AnyIssuer, AnyAudience bool
 }
@@ -21,3 +23,11 @@ type TypedVerifier[T any] struct{}
 
 func (TypedVerifier[T]) Verify(any, string) (T, error)       { var t T; return t, nil }
 func (TypedVerifier[T]) VerifyBearer(any, string) (T, error) { var t T; return t, nil }
+
+type Algorithm string
+type Keys []Key
+type Key struct {
+	ID        string
+	Algorithm Algorithm
+	Public    any
+}
