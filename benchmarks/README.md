@@ -93,10 +93,13 @@ generates ephemeral keys and a common set of signed fixtures at run time.
 The valid JWTs have five minutes remaining. Run on a quiet host and keep
 the run shorter than this. An unexpected verification result stops the run.
 
-- Each program links one verifier, the same public key loader (PKIX DER)
+- The cross-library comparison links one verifier, a PKIX DER loader
   and the measurement driver. Size reports include those components and
   the Go runtime, excluding fixtures, the issuer and JavaScript glue.
   Gzip uses level 9. These are stripped application sizes, not library sizes.
+- `picatz-jwk` builds the same picatz verifier with a trusted public JWK
+  supplied by the host instead of PKIX DER. Both encodings come from the
+  same key. Compare this variant with `picatz` to isolate loader size.
 - Each program runs in a new Chromium worker on loopback or a new Node
   WASI preview 1 process. Warm measurements exclude startup, compilation,
   key loading, request construction and host crossings for input or output.

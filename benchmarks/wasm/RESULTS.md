@@ -123,3 +123,22 @@ Brotli saved 294,185 bytes over gzip for the picatz verifier. Both
 encodings expand to the same module. The table excludes HTTP headers,
 JavaScript glue and fixtures. It does not measure startup time or runtime
 memory use.
+
+## Trusted key format
+
+Using the same verifier and fixture keys with Go 1.27.5, switching the
+host input from PKIX DER to a public JWK saved 60,927 bytes over Brotli
+in Chromium. This measures the linked application, including its key
+loader. The cross-library comparison continues to use DER.
+
+| Host | Loader | WASM bytes | Gzip bytes | Brotli bytes |
+| --- | --- | ---: | ---: | ---: |
+| Chromium | PKIX DER | 6,802,646 | 1,872,431 | 1,578,417 |
+| Chromium | JWK | 6,514,959 | 1,797,614 | 1,517,490 |
+| WASI | PKIX DER | 6,779,824 | 1,868,369 | — |
+| WASI | JWK | 6,496,089 | 1,792,615 | — |
+
+Follow the [build instructions](../README.md#webassembly) and compare
+the `picatz` and `picatz-jwk` size rows with `--target js --brotli` and
+`--target wasip1`. Both variants passed the same acceptance and rejection
+checks for all six algorithms. Key loading happens before timing.
