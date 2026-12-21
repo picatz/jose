@@ -75,3 +75,33 @@ func ExampleKeys() {
 	// Last refresh succeeded: true
 	// JWKS requests: 1
 }
+
+// Trigger invalidation only after a trusted issuer update. A lookup with
+// an empty key ID warms the cache before the next verification.
+func ExampleKeys_Invalidate() {
+	var rotated atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/jwk-set+json")
+		if rotated.Load() {
+			fmt.Fprint(w, `{"keys":[{"kid":"new","kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}]}`)
+			return
+		}
+		fmt.Fprint(w, `{"keys":[{"kid":"old","kty":"OKP","crv":"Ed25519","x":"PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"}]}`)
+	}))
+	defer server.Close()
+	source := &jwkhttp.Keys{URL: server.URL}
+	warm := func() {
+		keys, err := source.Keys(context.Background(), "")
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(keys[0].ID)
+	}
+	warm()
+	rotated.Store(true)
+	source.Invalidate()
+	warm()
+	// Output:
+	// old
+	// new
+}

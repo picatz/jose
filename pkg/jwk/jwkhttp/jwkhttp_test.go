@@ -389,6 +389,7 @@ func TestCacheURLBinding(t *testing.T) {
 	if _, err := source.Keys(t.Context(), "same"); err != nil {
 		t.Fatal(err)
 	}
+	source.Invalidate()
 	source.URL = b.URL
 	if keys, err := source.Keys(t.Context(), "same"); len(keys) != 0 || !errors.Is(err, ErrURLChanged) || b.hits.Load() != 0 {
 		t.Fatalf("changed issuer: %v, %v", keys, err)
