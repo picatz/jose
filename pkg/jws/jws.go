@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/hmac"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	_ "crypto/sha256" // SHA-256 for HS256, RS256, PS256 and ES256
@@ -299,13 +300,16 @@ func (t *Signature) Sign(key any) ([]byte, error) {
 		return nil, fmt.Errorf("failed to compute signing input: %w", err)
 	}
 
-	// A crypto.Signer may be implemented by the caller. Keep the bytes
-	// used for serialization private when the signer receives the entire
-	// message instead of a digest.
+	// Whole-message signers see the bytes we still need for serialization.
+	// The standard library reads them in place. Give opaque signers a copy.
 	input := signingInput
 	switch alg {
 	case jwa.Ed25519, jwa.EdDSA, jwa.MLDSA44, jwa.MLDSA65, jwa.MLDSA87:
-		input = slices.Clone(signingInput)
+		switch key.(type) {
+		case ed25519.PrivateKey, *mldsa.PrivateKey:
+		default:
+			input = slices.Clone(signingInput)
+		}
 	}
 	signature, err := t.signInput(alg, key, input)
 	if err != nil {
@@ -736,8 +740,11 @@ func (t *Signature) ecdsaVerify(hash crypto.Hash, key any, signingInput []byte) 
 //
 // https://www.rfc-editor.org/rfc/rfc8037.html#section-3.1
 func (t *Signature) eddsaSign(alg jwa.Algorithm, key any, signingInput []byte) ([]byte, error) {
-	if privateKey, ok := key.(ed25519.PrivateKey); ok && len(privateKey) != ed25519.PrivateKeySize {
-		return nil, fail(ErrAlgorithm, "invalid Ed25519 private key size: expected %d bytes, got %d bytes", ed25519.PrivateKeySize, len(privateKey))
+	if privateKey, ok := key.(ed25519.PrivateKey); ok {
+		if len(privateKey) != ed25519.PrivateKeySize {
+			return nil, fail(ErrAlgorithm, "invalid Ed25519 private key size: expected %d bytes, got %d bytes", ed25519.PrivateKeySize, len(privateKey))
+		}
+		return privateKey.Sign(rand.Reader, signingInput, crypto.Hash(0))
 	}
 
 	signer, publicKey, err := signerFor[ed25519.PublicKey](key, string(alg))
