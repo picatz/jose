@@ -128,7 +128,9 @@ cases, keep `Verifier.Audience` set to enforce membership.
 from issuance to expiry. Clock skew still applies to the current time.
 Use separate verifiers for [OIDC ID tokens](pkg/jwt/oidc_example_test.go)
 and [JWT access tokens](pkg/jwt/lifetime_test.go). Each needs its own
-audience, type and application checks. Sign explicit `at+jwt` payloads with
+audience, type and application checks. Set `RequireAccessToken: true` and
+leave `Types` nil to enforce RFC 9068 for signed access tokens. Authorize
+scopes separately and use `VerifyBearer` for bearer requests. Sign explicit `at+jwt` payloads with
 `jws.New`. `jwt.New` requires `JWT`.
 
 For new Ed25519 deployments select `jwa.Ed25519` on both sides. The legacy
