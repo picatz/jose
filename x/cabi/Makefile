@@ -16,18 +16,18 @@ vectors:
 	node tests/vectors.mjs
 
 build/test: tests/verify.c lib
-	$(CC) $(STRICT) $(CFLAGS) $< $(LINK) -o $@
+	$(CC) $(STRICT) $(CFLAGS) $< tests/algorithms.c $(LINK) -o $@
 
 .PHONY: bench
 bench: lib vectors
-	$(CC) $(STRICT) $(CFLAGS) tests/bench.c $(LINK) -o build/bench
+	$(CC) $(STRICT) $(CFLAGS) tests/bench.c tests/algorithms.c $(LINK) -o build/bench
 	GOMAXPROCS=4 build/bench
 	go test -run '^$$' -bench '^BenchmarkGo$$' -benchmem -cpu=4 .
 
 # Keep the race runtime at a predictable address for its shadow memory.
 race: vectors
 	go build -race -buildmode=c-archive -o build/race.a .
-	$(CC) $(STRICT) -O2 -no-pie tests/verify.c build/race.a -ldl -lm -o build/test-race
+	$(CC) $(STRICT) -O2 -no-pie tests/verify.c tests/algorithms.c build/race.a -ldl -lm -o build/test-race
 	build/test-race
 
 sanitize:

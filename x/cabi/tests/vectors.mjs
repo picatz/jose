@@ -1,5 +1,5 @@
 // Generate fresh credentials offline with an independent Ed25519 implementation.
-import { generateKeyPairSync, sign } from "node:crypto";
+import { constants, generateKeyPairSync, sign } from "node:crypto";
 import { writeFileSync } from "node:fs";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -24,3 +24,30 @@ const cases = [
 ];
 writeFileSync("build/key", Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url"));
 writeFileSync("build/tokens", cases.join("\n") + "\n");
+
+// Exercise the complete JWKS path with signatures produced by Node/OpenSSL.
+const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const rows = [];
+function vector(alg, pair, hash, options = {}) {
+  const jwk = { ...pair.publicKey.export({format: "jwk"}), kid: "active", alg };
+  const h = encode({ alg, typ: "JWT", kid: jwk.kid });
+  const c = encode({
+    iss: "https://issuer.example", aud: "orders", sub: "Zoë",
+    exp: Math.floor(Date.now() / 1000) + 600,
+  });
+  const input = h + "." + c;
+  const signature = sign(hash, Buffer.from(input), {key: pair.privateKey, ...options});
+  rows.push([alg, JSON.stringify({keys: [jwk]}), input + "." + signature.toString("base64url")].join("\t"));
+}
+
+vector("Ed25519", {publicKey, privateKey}, null);
+for (const [bits, namedCurve] of [[256, "P-256"], [384, "P-384"], [512, "P-521"]]) {
+  const hash = "sha" + bits;
+  vector("ES" + bits, generateKeyPairSync("ec", {namedCurve}), hash, {dsaEncoding: "ieee-p1363"});
+  vector("RS" + bits, rsa, hash);
+  vector("PS" + bits, rsa, hash, {padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: bits / 8});
+}
+for (const size of [44, 65, 87]) {
+  vector("ML-DSA-" + size, generateKeyPairSync("ml-dsa-" + size), null);
+}
+writeFileSync("build/algorithms", rows.join("\n") + "\n");

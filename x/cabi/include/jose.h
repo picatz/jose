@@ -20,7 +20,8 @@ enum {
     JOSE_V1_REJECTED = -3,
     JOSE_V1_SHORT = -4,
     JOSE_V1_INTERNAL = -5,
-    JOSE_V1_MAX_BYTES = 16384
+    JOSE_V1_MAX_BYTES = 16384,
+    JOSE_V1_MAX_JWKS = 65536
 };
 
 /* Positive handle or negative error. Copies a raw 32-byte Ed25519 public
@@ -29,6 +30,14 @@ enum {
 jose_v1_handle jose_v1_new(jose_v1_input key, size_t key_len,
                            jose_v1_input issuer, size_t issuer_len,
                            jose_v1_input audience, size_t audience_len);
+
+/* Pin one signature algorithm and copy a trusted public JWK Set.
+ * Each key needs a unique nonempty kid. Any alg must match algorithm.
+ * Accepts 1 to 8 verification keys in at most JOSE_V1_MAX_JWKS bytes. */
+jose_v1_handle jose_v1_new_jwks(jose_v1_input algorithm, size_t alg_len,
+                                jose_v1_input jwks, size_t jwks_len,
+                                jose_v1_input issuer, size_t issuer_len,
+                                jose_v1_input audience, size_t audience_len);
 
 /* Positive UTF-8 subject length or negative error. No trailing NUL.
  * On failure output is untouched. JOSE_V1_MAX_BYTES always suffices.
