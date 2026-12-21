@@ -84,16 +84,15 @@ func ExampleVerifier_shortLived() {
 	type access struct {
 		Subject string `json:"sub"`
 		Client  string `json:"client_id"`
-		ID      string `json:"jti"`
 	}
 	v := jwt.TypedVerifier[access]{
 		Verifier: &jwt.Verifier{
-			Issuer: "https://issuer.example", Audience: "orders", Types: []string{"at+jwt"},
+			Issuer: "https://issuer.example", Audience: "orders", RequireAccessToken: true,
 			Keys:       jwt.Keys{{Public: key.Public(), Algorithm: jwa.Ed25519}},
 			Algorithms: []jwa.Algorithm{jwa.Ed25519}, MaxLifetime: 5 * time.Minute,
 		},
 		Checks: []jwt.ClaimCheck[access]{func(_ context.Context, c access) error {
-			if c.Subject == "" || c.ID == "" || c.Client != "storefront" {
+			if c.Client != "storefront" {
 				return errors.New("unexpected access token claims")
 			}
 			return nil
