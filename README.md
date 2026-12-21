@@ -178,7 +178,7 @@ stay out of the root module.
 
 ## Native verification
 
-The [experimental C ABI](x/cabi) verifies Ed25519 bearer JWTs and copies
+The [experimental C ABI](x/cabi) verifies asymmetric bearer JWTs and copies
 the verified subject into a caller-owned buffer. It builds separately
 from the Go library and requires cgo.
 

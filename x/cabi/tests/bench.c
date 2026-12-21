@@ -61,7 +61,10 @@ static void measure(const char *label, int threads, int32_t expected) {
     assert(pthread_barrier_destroy(&start) == 0);
 }
 
+void algorithms(int iterations);
+
 int main(void) {
+    algorithms(500);
     FILE *f = fopen("build/key", "rb");
     assert(f && fread(key, 1, sizeof key, f) == sizeof key);
     fclose(f);

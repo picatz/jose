@@ -77,13 +77,27 @@ func jose_v1_new(key C.jose_v1_input, keyLen C.size_t, issuer C.jose_v1_input, i
 		return C.JOSE_V1_ARGUMENT
 	}
 	public := ed25519.PublicKey(C.GoBytes(unsafe.Pointer(key), ed25519.PublicKeySize))
-	v := &verifier{Verifier: &jwt.Verifier{
-		Issuer: iss, Audience: aud, Types: []string{"JWT"},
-		Algorithms: []jwa.Algorithm{jwa.Ed25519},
-		Keys:       jwt.Keys{{Algorithm: jwa.Ed25519, Public: public}},
-		MaxSize:    C.JOSE_V1_MAX_BYTES,
-	}}
-	return C.jose_v1_handle(register(v))
+	keys := jwt.Keys{{Algorithm: jwa.Ed25519, Public: public}}
+	return C.jose_v1_handle(register(policy(jwa.Ed25519, keys, iss, aud)))
+}
+
+//export jose_v1_new_jwks
+func jose_v1_new_jwks(algorithm C.jose_v1_input, algLen C.size_t, data C.jose_v1_input, size C.size_t, issuer C.jose_v1_input, issuerLen C.size_t, audience C.jose_v1_input, audienceLen C.size_t) (result C.jose_v1_handle) {
+	defer func() {
+		if recover() != nil {
+			result = C.JOSE_V1_INTERNAL
+		}
+	}()
+	alg := jwa.Algorithm(text(algorithm, algLen))
+	iss, aud := text(issuer, issuerLen), text(audience, audienceLen)
+	if !jwa.IsAsymmetricSignature(alg) || alg == jwa.EdDSA || !validText(iss) || !validText(aud) || data == nil || size == 0 || size > C.JOSE_V1_MAX_JWKS {
+		return C.JOSE_V1_ARGUMENT
+	}
+	keys, err := parseKeys(C.GoBytes(unsafe.Pointer(data), C.int(size)), alg)
+	if err != nil {
+		return C.JOSE_V1_ARGUMENT
+	}
+	return C.jose_v1_handle(register(policy(alg, keys, iss, aud)))
 }
 
 //export jose_v1_subject

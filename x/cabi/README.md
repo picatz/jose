@@ -10,13 +10,13 @@ make race     # Go race detector, concurrent C callers
 make sanitize # address sanitizer plus C undefined behavior checks
 ```
 
-Use Node 22+ for the tests. The race target links the same exports
+Use Node 24.22+ for the tests. The race target links the same exports
 as a static archive to avoid conflicts with the race detector's shadow
 memory. The sanitizer target exercises the shared library. Rebuild
 with `make lib` after instrumented tests. Compile against
 [include/jose.h](include/jose.h), the hand-written public header.
 The cgo build checks its declarations against the exported functions.
-Only the three `jose_v1_` functions are supported. Incompatible changes
+Only the `jose_v1_` functions are supported. Incompatible changes
 require a new symbol prefix. This is an experiment without a release
 or a binary compatibility guarantee.
 
@@ -50,10 +50,30 @@ It uses the Go verifier's 30-second clock skew and rejects confirmation
 claims. Treat the subject as data scoped to the issuer. Applications
 still enforce authorization, replay and revocation policy.
 
+## Pin an algorithm and a public key set
+
+Use `jose_v1_new_jwks` with an independently configured algorithm, a
+trusted UTF-8 JSON JWK Set, issuer and audience. The original
+`jose_v1_new` continues to accept only a raw Ed25519 key.
+
+| Algorithm | Public JWK |
+| --- | --- |
+| Ed25519 | OKP, Ed25519 |
+| ES256, ES384, ES512 | EC, respectively P-256, P-384, P-521 |
+| PS256, PS384, PS512, RS256, RS384, RS512 | RSA, 2048–8192 bits |
+| ML-DSA-44, ML-DSA-65, ML-DSA-87 | AKP with matching alg and pub ([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)) |
+
+Each handle accepts exactly one algorithm. Supply 1–8 public verification
+keys with distinct nonempty IDs, up to 64 KiB of JSON. Filter larger or
+mixed issuer sets in the trusted host. An incompatible key rejects the
+whole set. A token without a kid can try all configured keys. Keep
+different token purposes and issuers on separate handles.
+
 ## Benchmarks
 
 Run `make bench` on an idle Linux host. The [C harness](tests/bench.c)
-measures 10,000 create/close pairs after initialization, then 10,000
+reports 500 warm verifications per algorithm using the C process clock,
+then measures 10,000 create/close pairs after initialization and 10,000
 verifications per case from one and four pthreads sharing a handle.
 It uses a monotonic clock, excludes thread creation and includes the
 start barrier and joins. The invalid case changes a signature byte

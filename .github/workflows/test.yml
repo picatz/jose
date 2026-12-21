@@ -72,12 +72,18 @@ jobs:
           go mod tidy -diff
           go vet ./...
           go test -race ./...
+      - uses: actions/setup-node@v7.2.0
+        if: matrix.go == 'stable'
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
       - name: Test experimental C ABI
         if: matrix.go == 'stable'
         working-directory: x/cabi
         run: |
           go mod tidy -diff
           go vet ./...
+          go test -race ./...
           make race
           make sanitize
           make clients
@@ -218,6 +224,10 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
       - name: Benchmark native verification and direct Go
         working-directory: x/cabi
         run: make bench

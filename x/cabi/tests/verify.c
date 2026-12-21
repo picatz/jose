@@ -96,7 +96,10 @@ static void concurrent_close(void) {
         assert(pthread_join(threads[i], NULL) == 0);
 }
 
+void algorithms(int iterations);
+
 int main(void) {
+    algorithms(0);
     FILE *f = fopen("build/key", "rb");
     assert(f && fread(key, 1, sizeof key, f) == sizeof key);
     fclose(f);
