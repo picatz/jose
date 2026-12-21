@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/picatz/jose/internal/httpauth"
@@ -27,8 +28,9 @@ type TokenCache struct {
 	// Timeout bounds the shared refresh context. Zero means 30 seconds.
 	Timeout time.Duration
 
+	cached atomic.Pointer[refresh] // immutable once published
+
 	mu      sync.Mutex
-	cached  *refresh
 	pending *refresh
 }
 
@@ -59,6 +61,13 @@ func (c *TokenCache) TokenWithExpiry(ctx context.Context) (string, time.Time, er
 	return f.token, f.expiry, nil
 }
 
+func (c *TokenCache) fresh() *refresh {
+	if f := c.cached.Load(); f != nil && time.Until(f.expiry) > c.RefreshBefore {
+		return f
+	}
+	return nil
+}
+
 func (c *TokenCache) lookup(ctx context.Context) (*refresh, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -66,15 +75,19 @@ func (c *TokenCache) lookup(ctx context.Context) (*refresh, error) {
 	if c.Refresh == nil || c.RefreshBefore < 0 || c.Timeout < 0 {
 		return nil, errors.New("jwthttp: invalid token cache configuration")
 	}
+	if cached := c.fresh(); cached != nil {
+		return cached, nil
+	}
 	c.mu.Lock()
-	if cached := c.cached; cached != nil && time.Until(cached.expiry) > c.RefreshBefore {
+	// A refresh may have completed while we waited for the lock.
+	if cached := c.fresh(); cached != nil {
 		c.mu.Unlock()
 		return cached, nil
 	}
 	f := c.pending
 	if f == nil {
 		f = &refresh{done: make(chan struct{})}
-		c.cached = nil
+		c.cached.Store(nil)
 		c.pending = f
 		go c.refresh(f)
 	}
@@ -109,7 +122,7 @@ func (c *TokenCache) refresh(f *refresh) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if f.err == nil && time.Until(f.expiry) > c.RefreshBefore {
-		c.cached = f
+		c.cached.Store(f)
 	}
 	c.pending = nil
 	close(f.done)

@@ -144,3 +144,38 @@ func TestLateRejection(t *testing.T) {
 		t.Fatalf("refreshes=%d err=%v", exchanges, err)
 	}
 }
+
+// Model a shared cache under load. Every 256th lookup per worker receives
+// an invalid_token challenge. A provider may reissue the same token.
+func BenchmarkTokenCacheRotation(b *testing.B) {
+	cache := &jwthttp.TokenCache{Refresh: func(context.Context) (string, time.Time, error) {
+		return "access-token", time.Now().Add(time.Hour), nil
+	}}
+	challenge := http.Header{"Www-Authenticate": {`Bearer error="invalid_token"`}}
+	tr := cache.Transport("api.example", roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusUnauthorized, Header: challenge, Body: http.NoBody}, nil
+	}))
+	ctx := b.Context()
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.example", nil)
+		if err != nil {
+			b.Error(err)
+			return
+		}
+		for i := 1; pb.Next(); i++ {
+			if i%256 == 0 {
+				resp, err := tr.RoundTrip(req)
+				if err != nil {
+					b.Error(err)
+					return
+				}
+				resp.Body.Close()
+			} else if token, err := cache.Token(ctx); err != nil || token != "access-token" {
+				b.Errorf("lookup failed: %v", err)
+				return
+			}
+		}
+	})
+}
