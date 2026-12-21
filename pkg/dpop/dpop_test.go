@@ -445,3 +445,31 @@ func TestReplayCacheFunc(t *testing.T) {
 		t.Fatalf("duplicate: %v", err)
 	}
 }
+
+func TestSharedSigner(t *testing.T) {
+	s := newSigner(t, newP256(t))
+	const requests = 32
+	v := dpop.Verifier{Now: clock, Replay: dpop.NewMemoryReplayCache(requests, clock)}
+	for i := range requests {
+		t.Run("request", func(t *testing.T) {
+			t.Parallel()
+			clear(s.JWK()) // Callers own their copy.
+			req := dpop.Request{
+				Method: http.MethodPost, URI: "https://api.example.com/orders",
+				Thumbprint: s.Thumbprint(),
+			}
+			if i%2 == 0 {
+				req.AccessToken, req.Nonce = "access-token", t.Name()
+			}
+			raw, err := s.Proof(req.Method, req.URI, dpop.ProofOptions{
+				AccessToken: req.AccessToken, Nonce: req.Nonce,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := v.Verify(t.Context(), raw, req); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

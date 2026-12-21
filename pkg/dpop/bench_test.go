@@ -2,6 +2,7 @@ package dpop_test
 
 import (
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"net/http"
@@ -71,4 +72,23 @@ func BenchmarkVerifyReplay(b *testing.B) {
 			}
 		}
 	})
+}
+
+// BenchmarkSignProof reuses the client key across resource requests.
+func BenchmarkSignProof(b *testing.B) {
+	_, ed, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, signer := range []*dpop.Signer{newSigner(b, newP256(b)), newSigner(b, ed)} {
+		b.Run(string(signer.Algorithm()), func(b *testing.B) {
+			opts := dpop.ProofOptions{AccessToken: "opaque-access-token", Nonce: "server-nonce"}
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := signer.Proof(http.MethodGet, "https://api.example.com/orders?limit=20", opts); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
 }

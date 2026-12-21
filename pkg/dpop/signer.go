@@ -14,7 +14,6 @@ import (
 	"github.com/picatz/jose/pkg/jwk"
 	"github.com/picatz/jose/pkg/jwk/thumbprint"
 	"github.com/picatz/jose/pkg/jws"
-	"github.com/picatz/jose/pkg/jwt"
 )
 
 // Signer mints DPoP proofs with one key. It is safe for concurrent use if
@@ -133,28 +132,33 @@ func (s *Signer) Proof(method, uri string, opts ProofOptions) (string, error) {
 	}
 	jtiString := base64url.Encode(jti)
 
-	claims := map[string]any{
-		jwt.ID:          jtiString,
-		ClaimHTTPMethod: method,
-		ClaimHTTPURI:    htu,
-		jwt.IssuedAt:    s.now().Unix(),
+	// Keep the same lexicographic wire order as the original claims map.
+	claims := struct {
+		TokenHash string `json:"ath,omitempty"`
+		Method    string `json:"htm"`
+		URI       string `json:"htu"`
+		IssuedAt  int64  `json:"iat"`
+		ID        string `json:"jti"`
+		Nonce     string `json:"nonce,omitempty"`
+	}{
+		Method: method, URI: htu, IssuedAt: s.now().Unix(),
+		ID: jtiString, Nonce: opts.Nonce,
 	}
 	if opts.AccessToken != "" {
-		claims[ClaimAccessTokenHash] = AccessTokenHash(opts.AccessToken)
-	}
-	if opts.Nonce != "" {
-		claims[ClaimNonce] = opts.Nonce
+		claims.TokenHash = AccessTokenHash(opts.AccessToken)
 	}
 	payload, err := strictjson.Marshal(claims)
 	if err != nil {
 		return "", fmt.Errorf("dpop: encode claims: %w", err)
 	}
-	signed, err := jws.New(jws.Header{
+	// Only the serialized proof leaves this method. The public JWK stays
+	// read-only, including when multiple requests share the signer.
+	signed := jws.Signature{Header: jws.Header{
 		header.Type:       Type,
 		header.Algorithm:  s.alg,
-		header.JSONWebKey: s.JWK(),
-	}, payload, s.key)
-	if err != nil {
+		header.JSONWebKey: map[string]any(s.jwk),
+	}, Payload: payload}
+	if _, err := signed.Sign(s.key); err != nil {
 		return "", fmt.Errorf("dpop: sign proof: %w", err)
 	}
 	return signed.String(), nil
