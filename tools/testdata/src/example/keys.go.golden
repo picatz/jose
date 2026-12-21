@@ -23,9 +23,15 @@ func example() {
 }
 
 func oauth(c Claims) {
-	_ = c[tok.Scope]        // want "use tok.Scope"
-	_ = c[tok.ClientID]     // want "use tok.ClientID"
-	_ = c[tok.Confirmation] // want "use tok.Confirmation"
-	_ = c[tok.Actor]        // want "use tok.Actor"
-	_ = c[tok.MayAct]       // want "use tok.MayAct"
+	_ = c[tok.Scope]                   // want "use tok.Scope"
+	_ = c[tok.ClientID]                // want "use tok.ClientID"
+	_ = c[tok.Confirmation]            // want "use tok.Confirmation"
+	_ = c[tok.Actor]                   // want "use tok.Actor"
+	_ = c[tok.MayAct]                  // want "use tok.MayAct"
+	_ = Claims{tok.ClientID: "orders"} // want "use tok.ClientID"
+	_ = map[string]any{"scope": "read"}
+	_ = Other{"act": true}
+	tok := 3
+	_ = tok
+	_ = c["scope"]
 }
