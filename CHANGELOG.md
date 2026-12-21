@@ -5,6 +5,10 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- `jwt.Verifier.RequireAccessToken` opts into the signed RFC 9068 profile.
+  Leave `Types` nil and configure the issuer and audience. Existing
+  `Types` policies keep their behavior. See the [HTTPS example](examples/http).
+
 - `jwthttp.VerifyAuthorization` verifies a complete slice of Authorization
   values from HTTP headers or RPC metadata.
 
