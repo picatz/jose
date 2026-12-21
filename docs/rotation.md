@@ -69,8 +69,21 @@ stale window. After a successful refresh a missing key gives 401.
 Clients should back off with jitter and retry only safe requests.
 A 503 should never trigger a fleet-wide credential refresh.
 
-To revoke one token, use a [typed claim check](../pkg/jwt/checks_test.go)
-with a required token ID scoped to the verified issuer. Wrap
-`jwt.ErrCheckUnavailable` if the decision cannot be made. For an explicit
+## Revoking one token
+
+Use a [typed claim check](../pkg/jwt/revocation_test.go) after verification.
+Require a unique [JWT ID](https://www.rfc-editor.org/rfc/rfc7519#section-4.1.7)
+and store the exact issuer and ID as separate fields. Keep the entry through
+expiry plus the greatest skew accepted by any replica. Require expiry.
+Only an authorized writer should be able to revoke credentials.
+
+For immediate enforcement, read from a consistent shared store on every
+request. Replication lag and cached negative results extend the acceptance
+window. Bound lookup time and fail closed on errors. `jwthttp` maps
+`jwt.ErrCheckUnavailable` to 503 and a revoked token to 401. This is local
+enforcement. An OAuth [revocation endpoint](https://www.rfc-editor.org/rfc/rfc7009)
+belongs to the authorization server, which must propagate its decisions.
+
+For an explicit
 401 Bearer `invalid_token` challenge, [TokenCache.Transport](../pkg/jwt/jwthttp/renew_test.go)
 evicts the rejected credential for the next call without replaying the request.
