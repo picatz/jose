@@ -33,9 +33,9 @@
 // (compact) and [Decrypter.DecryptJSON] (JSON Serialization). Every
 // decryption failure after the structure is accepted returns the same
 // [ErrDecryption], so the error is no oracle for the key or the content.
-// A JSON Serialization may carry at most 16 recipients, because each one
-// costs a private key operation; [ParseJSON] refuses more with
-// [ErrMalformed].
+// Limit input bytes before parsing. [ParseJSON] and [Decrypter.DecryptJSON]
+// accept at most 16 recipients because each may require a private key
+// operation. Both return [ErrMalformed] above that limit.
 //
 // When a JSON message belongs to a particular resource, supply its public
 // identifier to [Decrypter.DecryptJSONWithAAD]. Derive the expected value
