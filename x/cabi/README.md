@@ -65,6 +65,12 @@ It uses the Go verifier's 30-second clock skew and rejects confirmation
 claims. Treat the subject as data scoped to the issuer. Applications
 still enforce authorization, replay and revocation policy.
 
+Use `jose_v1_claims` to receive the signed JSON object after the same
+bearer checks, including the current key snapshot and revocations.
+Unlike `jose_v1_subject`, this allows a missing subject. Require the
+claims your application needs. Decode numbers without losing precision.
+The [C test](tests/verify.c) checks an integer above 2⁵³ byte for byte.
+
 ## Pin an algorithm and a public key set
 
 Use `jose_v1_new_jwks` with an independently configured algorithm, a

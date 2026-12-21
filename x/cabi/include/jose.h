@@ -54,6 +54,12 @@ int32_t jose_v1_publish(jose_v1_handle handle, uint64_t revision, int64_t until,
  * handle, including all aliases and future snapshots. Trusted input only. */
 int32_t jose_v1_revoke_key(jose_v1_handle handle, jose_v1_input id, size_t id_len);
 
+/* Return the signed JSON claims after bearer verification. This does not
+ * require a subject. Applications must check their own required claims.
+ * JOSE_V1_MAX_BYTES always suffices. No trailing NUL or partial writes. */
+int32_t jose_v1_claims(jose_v1_handle handle, jose_v1_input token,
+                       size_t token_len, uint8_t *out, size_t capacity);
+
 /* Positive UTF-8 subject length or negative error. No trailing NUL.
  * On failure output is untouched. JOSE_V1_MAX_BYTES always suffices.
  * A NULL output is allowed only with zero capacity. */

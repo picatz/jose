@@ -37,6 +37,23 @@ static size_t read_token(FILE *f, uint8_t *buf) {
     return n - 1;
 }
 
+static void claims(void) {
+    FILE *f = fopen("build/claims", "r");
+    assert(f);
+    uint8_t expected[JOSE_V1_MAX_BYTES], signed_token[JOSE_V1_MAX_BYTES];
+    uint8_t out[JOSE_V1_MAX_BYTES] = {0};
+    size_t size = read_token(f, expected), len = read_token(f, signed_token);
+    fclose(f);
+    jose_v1_handle h = create();
+    assert(h > 0 && size && len);
+    assert(jose_v1_subject(h, signed_token, len, out, sizeof out) == JOSE_V1_REJECTED);
+    assert(jose_v1_claims(h, signed_token, len, out, size - 1) == JOSE_V1_SHORT);
+    assert(out[0] == 0);
+    assert(jose_v1_claims(h, signed_token, len, out, size) == (int32_t)size);
+    assert(memcmp(out, expected, size) == 0);
+    assert(jose_v1_close(h) == JOSE_V1_OK);
+}
+
 static void boundaries(FILE *f) {
     assert(jose_v1_new(NULL, 32, issuer, 1, audience, 1) == JOSE_V1_ARGUMENT);
     assert(jose_v1_new(key, SIZE_MAX, issuer, 1, audience, 1) == JOSE_V1_ARGUMENT);
@@ -113,6 +130,7 @@ static void rotation(void) {
 #define PUBLISH(rev, i) jose_v1_publish(h, rev, until, rows[i], sizes[i])
 #define SUBJECT(i) jose_v1_subject(h, rows[i], sizes[i], out, sizeof out)
     assert(SUBJECT(4) == JOSE_V1_UNAVAILABLE);
+    assert(jose_v1_claims(h, rows[4], sizes[4], out, sizeof out) == JOSE_V1_UNAVAILABLE);
     assert(PUBLISH(1, 0) == JOSE_V1_OK);
     assert(SUBJECT(4) == 4 && SUBJECT(5) == JOSE_V1_REJECTED);
     assert(PUBLISH(2, 1) == JOSE_V1_OK);
@@ -125,6 +143,7 @@ static void rotation(void) {
     assert(PUBLISH(4, 1) == JOSE_V1_OK);
     assert(jose_v1_revoke_key(h, rows[7], sizes[7]) == JOSE_V1_OK);
     assert(SUBJECT(4) == JOSE_V1_REJECTED && SUBJECT(5) == 4);
+    assert(jose_v1_claims(h, rows[4], sizes[4], out, sizeof out) == JOSE_V1_REJECTED);
     assert(PUBLISH(5, 3) == JOSE_V1_OK);
     assert(SUBJECT(6) == JOSE_V1_REJECTED && SUBJECT(5) == 4);
     const uint8_t empty[] = "{\"keys\":[]}";
@@ -147,6 +166,7 @@ int main(void) {
     f = fopen("build/tokens", "r");
     assert(f);
     length = read_token(f, token);
+    claims();
     boundaries(f);
     fclose(f);
     concurrent_close();

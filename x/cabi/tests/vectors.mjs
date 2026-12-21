@@ -15,6 +15,11 @@ function jwt(claims = {}, header = {}, key = privateKey) {
 }
 
 const raw = jwt();
+const exact = '{"iss":"https://issuer.example", "aud":"orders","order":9007199254740993,"exp":' +
+  (Math.floor(Date.now() / 1000) + 600) + '}';
+const message = encode({alg: "Ed25519", typ: "JWT"}) + "." + Buffer.from(exact).toString("base64url");
+const signed = message + "." + sign(null, Buffer.from(message), privateKey).toString("base64url");
+writeFileSync("build/claims", exact + "\n" + signed + "\n");
 const cases = [
   raw, jwt({ iss: "other" }), jwt({ aud: "wrong" }), jwt({ exp: 1 }),
   jwt({ exp: undefined }), jwt({ cnf: {} }), jwt({ sub: "" }), jwt({ sub: 1 }),
