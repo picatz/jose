@@ -473,3 +473,30 @@ func TestSharedSigner(t *testing.T) {
 		})
 	}
 }
+
+func TestCopiedSignerAlgorithm(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := newSigner(t, key, dpop.WithAlgorithm(jwa.EdDSA))
+	other := *original
+	if err := dpop.WithAlgorithm(jwa.Ed25519)(&other); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []*dpop.Signer{original, &other} {
+		req := dpop.Request{Method: http.MethodPost, URI: "https://example.com/token", Thumbprint: s.Thumbprint()}
+		raw, err := s.Proof(req.Method, req.URI, dpop.ProofOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := dpop.Verifier{Now: clock, Algorithms: []jwa.Algorithm{s.Algorithm()}}
+		proof, err := v.Verify(t.Context(), raw, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if proof.Algorithm != s.Algorithm() {
+			t.Fatalf("signed with %s, want %s", proof.Algorithm, s.Algorithm())
+		}
+	}
+}

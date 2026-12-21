@@ -22,6 +22,7 @@ type Signer struct {
 	key        crypto.Signer
 	alg        jwa.Algorithm
 	jwk        jwk.Key
+	protected  jws.Header
 	thumbprint string
 	now        func() time.Time
 }
@@ -38,6 +39,11 @@ func WithAlgorithm(alg jwa.Algorithm) SignerOption {
 			return fmt.Errorf("dpop: %q is not an asymmetric signature algorithm", alg)
 		}
 		s.alg = alg
+		if s.protected != nil {
+			// A copied Signer may still share the old header.
+			s.protected = cloneMap(s.protected)
+			s.protected[header.Algorithm] = alg
+		}
 		return nil
 	}
 }
@@ -87,6 +93,13 @@ func NewSigner(key crypto.Signer, opts ...SignerOption) (*Signer, error) {
 		return nil, fmt.Errorf("dpop: %w", err)
 	}
 	s.jwk, s.thumbprint = value, tp
+	// Every proof uses the same protected header. Keep both maps private
+	// and read-only so concurrent requests can share them.
+	s.protected = jws.Header{
+		header.Type:       Type,
+		header.Algorithm:  s.alg,
+		header.JSONWebKey: map[string]any(value),
+	}
 	return s, nil
 }
 
@@ -151,13 +164,7 @@ func (s *Signer) Proof(method, uri string, opts ProofOptions) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("dpop: encode claims: %w", err)
 	}
-	// Only the serialized proof leaves this method. The public JWK stays
-	// read-only, including when multiple requests share the signer.
-	signed := jws.Signature{Header: jws.Header{
-		header.Type:       Type,
-		header.Algorithm:  s.alg,
-		header.JSONWebKey: map[string]any(s.jwk),
-	}, Payload: payload}
+	signed := jws.Signature{Header: s.protected, Payload: payload}
 	if _, err := signed.Sign(s.key); err != nil {
 		return "", fmt.Errorf("dpop: sign proof: %w", err)
 	}
