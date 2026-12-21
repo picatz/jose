@@ -6,11 +6,13 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"errors"
 	"io"
 	"testing"
 
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
+	"github.com/picatz/jose/pkg/jws"
 	"github.com/picatz/jose/pkg/jwt"
 )
 
@@ -48,5 +50,12 @@ func TestNewWithSigner(t *testing.T) {
 	}
 	if _, err := jwt.New(header.Parameters{header.Algorithm: jwa.ES256}, jwt.ClaimsSet{jwt.Subject: "x"}, nil); err == nil {
 		t.Fatal("accepted a nil signer")
+	}
+}
+
+func TestNewPreservesSigningError(t *testing.T) {
+	token, err := jwt.New(header.Parameters{header.Algorithm: jwa.ES256}, jwt.ClaimsSet{jwt.Subject: "device"}, exampleKey())
+	if token != nil || !errors.Is(err, jws.ErrAlgorithm) {
+		t.Fatalf("token present = %t, error = %v", token != nil, err)
 	}
 }

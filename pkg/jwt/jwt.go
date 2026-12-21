@@ -202,8 +202,8 @@ func (t *Token) sign(key any) error {
 	if err != nil {
 		return fmt.Errorf("failed to marshal claims: %w", err)
 	}
-	signed, err := jws.New(t.Header, claimsBytes, key)
-	if err != nil {
+	signed := jws.Signature{Header: t.Header, Payload: claimsBytes}
+	if _, err := signed.Sign(key); err != nil {
 		return err
 	}
 	t.Signature = signed.Signature
