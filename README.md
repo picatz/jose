@@ -246,16 +246,20 @@ with `go vet -vettool`.
 
 ## Security defaults
 
+See the [application threat model](docs/threat-model.md) and the
+[sign-then-encrypt example](pkg/jwe/nested_test.go) for how these
+defaults fit into a service.
+
 - The algorithm comes from an allowlist, never from the token alone; `none` is never accepted and `jwt.New` will not mint it.
 - HMAC is off unless listed, so a public key cannot be replayed as a secret.
 - `iss`, `aud` and `exp` are required unless waived by name (`AnyIssuer`, `AnyAudience`, `AllowNoExpiry`); `typ` is checked.
 - `crit` is limited to what you list; `b64` is refused in JWTs.
 - Token size, key trials, RSA modulus size (8192 bits) and chain length are all bounded.
 - Encodings are canonical and strict: no padding, duplicate members or trailing data.
-- JWE failures return one error, so decryption is no oracle; RSA1_5, PBES2 and `zip` are not implemented.
+- JWE key and authentication failures return `jwe.ErrDecryption`. Syntax and policy errors can differ. RSA1_5, PBES2 and `zip` are unsupported.
 - Key sets are fetched only from URLs you configure (https, or loopback http), never from `jku` or `x5u`, with a 1 MiB cap, no https-to-http redirect, and a fetch that never blocks verifiers of cached keys.
 - JWK Sets that publish private or symmetric keys are refused.
-- JWE and JWS JSON serializations carry at most 16 recipients or signatures.
+- JSON parsing accepts up to 16 JWE recipients or 16 JWS signatures.
 - FIPS 140-only mode (`GODEBUG=fips140=only`) is not supported: JWE needs
   AES-GCM with a caller-chosen IV, which that mode refuses.
 
