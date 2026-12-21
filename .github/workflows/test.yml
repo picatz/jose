@@ -218,6 +218,9 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - name: Benchmark native verification and direct Go
+        working-directory: x/cabi
+        run: make bench
       - name: Compare JOSE performance with the previous revision
         shell: bash
         run: |
