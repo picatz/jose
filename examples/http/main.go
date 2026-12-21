@@ -36,7 +36,7 @@ type claims struct {
 func welcome(public *ecdsa.PublicKey) http.Handler {
 	v := jwt.TypedVerifier[claims]{
 		Verifier: &jwt.Verifier{
-			Keys:               jwt.Keys{{Public: public, Algorithm: jwa.ES256}},
+			Keys:               jwt.Keys{{Public: public}},
 			Algorithms:         []jwa.Algorithm{jwa.ES256},
 			RequireAccessToken: true,
 			Issuer:             issuer,

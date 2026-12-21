@@ -41,7 +41,7 @@ func Example_quickstart() {
 
 	// The API uses its own trusted key and verification policy.
 	verifier := jwt.Verifier{
-		Keys:       jwt.Keys{{ID: keyID, Algorithm: jwa.Ed25519, Public: public}},
+		Keys:       jwt.Keys{{ID: keyID, Public: public}},
 		Algorithms: []jwa.Algorithm{jwa.Ed25519},
 		Issuer:     issuer,
 		Audience:   audience,

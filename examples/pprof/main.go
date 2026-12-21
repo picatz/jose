@@ -48,7 +48,7 @@ func main() {
 	tokenString := token.String()
 
 	verifier := &jwt.Verifier{
-		Keys:       jwt.Keys{{ID: symmetricKeyID, Algorithm: jwa.HS256, Public: symmetricKey}},
+		Keys:       jwt.Keys{{ID: symmetricKeyID, Public: symmetricKey}},
 		Algorithms: []jwa.Algorithm{jwa.HS256},
 		Issuer:     "https://issuer.example",
 		Audience:   "https://api.example",

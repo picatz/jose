@@ -38,7 +38,12 @@
 // [ErrKeysUnavailable], which is not a refusal and does not wrap
 // [ErrInvalidToken], so a server can retry rather than answer 401.
 //
-// Listing several algorithms in [Verifier.Algorithms] permits any one of them.
+// Set [Verifier.Algorithms] from trusted configuration. With one allowed
+// algorithm, a fixed key needs no additional restriction. When accepting
+// several algorithms, set [Key.Algorithm] on each key so a key valid for
+// multiple schemes (such as RSA) is used only for its intended scheme.
+// A key cannot enable an algorithm outside the verifier's allowlist.
+// Keep symmetric secrets and asymmetric public keys in separate policies.
 //
 // For signed OAuth access tokens, set [Verifier.RequireAccessToken] and
 // leave [Verifier.Types] nil. This checks the RFC 9068 profile including

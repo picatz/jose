@@ -78,7 +78,7 @@ func main() {
 
 	// The API uses its own trusted key and verification policy.
 	verifier := jwt.Verifier{
-		Keys:       jwt.Keys{{ID: keyID, Algorithm: jwa.Ed25519, Public: public}},
+		Keys:       jwt.Keys{{ID: keyID, Public: public}},
 		Algorithms: []jwa.Algorithm{jwa.Ed25519},
 		Issuer:     issuer,
 		Audience:   audience,
@@ -100,6 +100,11 @@ func main() {
 
 In a service, load the signing key once and reuse the verifier. Configure
 keys, algorithms, issuer and audience independently of incoming tokens.
+With one algorithm, the verifier allowlist is enough for fixed keys.
+When [migrating between algorithms](pkg/jwt/algorithm_example_test.go),
+also bind each key to its intended algorithm with `Key.Algorithm`.
+A key restriction can narrow the verifier allowlist. It cannot expand it.
+
 For a remote issuer, replace the fixed keys with
 [`&jwkhttp.Keys{URL: "https://issuer.example/jwks"}`](pkg/jwk/jwkhttp/example_test.go)
 using a trusted URL.

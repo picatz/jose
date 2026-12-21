@@ -69,7 +69,7 @@ func nestedSubject(ctx context.Context, wire string, recipient *ecdh.PrivateKey,
 	}
 	v := jwt.Verifier{
 		Issuer: "https://issuer.example", Audience: "orders", Types: []string{"JWT"},
-		Algorithms: []jwa.Algorithm{jwa.Ed25519}, Keys: jwt.Keys{{Public: issuer, Algorithm: jwa.Ed25519}},
+		Algorithms: []jwa.Algorithm{jwa.Ed25519}, Keys: jwt.Keys{{Public: issuer}},
 	}
 	inner, err := v.Verify(ctx, string(raw))
 	if err != nil || inner.Header.Has(header.ContentType) {

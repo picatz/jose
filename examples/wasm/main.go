@@ -32,7 +32,7 @@ func main() {
 	v := jwt.TypedVerifier[identity]{Verifier: &jwt.Verifier{
 		Issuer: config.Get("issuer").String(), Audience: config.Get("audience").String(),
 		Types: []string{"JWT"}, Algorithms: []jwa.Algorithm{jwa.Ed25519},
-		Keys: jwt.Keys{{Public: ed25519.PublicKey(key), Algorithm: jwa.Ed25519}},
+		Keys: jwt.Keys{{Public: ed25519.PublicKey(key)}},
 	}}
 	verify := js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) != 1 || args[0].Type() != js.TypeString {
