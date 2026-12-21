@@ -12,11 +12,13 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json/v2"
 	"fmt"
 	"time"
 
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
+	"github.com/picatz/jose/pkg/jwk"
 	"github.com/picatz/jose/pkg/jwt"
 )
 
@@ -54,7 +56,8 @@ func emit(alg jwa.Algorithm, key crypto.Signer) {
 		return must(jwt.New(header.Parameters{header.Algorithm: alg, header.KeyID: "current"}, claims, key)).String()
 	}
 	pub := base64.RawURLEncoding.EncodeToString(must(x509.MarshalPKIXPublicKey(key.Public())))
-	fmt.Print(alg, " ", pub, " ", sign())
+	j := must(json.Marshal(must(jwk.PublicValue(key.Public()))))
+	fmt.Print(alg, " ", pub, " ", base64.RawURLEncoding.EncodeToString(j), " ", sign())
 	for _, change := range []struct {
 		name  string
 		value any

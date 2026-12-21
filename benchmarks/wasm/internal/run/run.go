@@ -3,8 +3,6 @@
 package run
 
 import (
-	"crypto/x509"
-	"encoding/base64"
 	"fmt"
 	"os"
 	"runtime"
@@ -34,15 +32,11 @@ func Main(adapter func(string, any) Verify) {
 	}
 	for line := range strings.Lines(input()) {
 		fields := strings.Fields(line)
-		if len(fields) != 7 {
+		if len(fields) != 8 {
 			panic("bad fixture row")
 		}
-		alg, valid := fields[0], fields[2]
-		der, err := base64.RawURLEncoding.DecodeString(fields[1])
-		if err != nil {
-			panic(err)
-		}
-		pub, err := x509.ParsePKIXPublicKey(der)
+		alg, der, jwk, valid := fields[0], fields[1], fields[2], fields[3]
+		pub, err := loadKey(der, jwk)
 		if err != nil {
 			panic(err)
 		}
@@ -53,7 +47,7 @@ func Main(adapter func(string, any) Verify) {
 		if !verify(valid) {
 			panic("rejected valid " + alg)
 		}
-		for i, raw := range fields[3:] {
+		for i, raw := range fields[4:] {
 			if verify(raw) {
 				panic(fmt.Sprintf("%s accepted negative fixture %d", alg, i))
 			}
@@ -69,7 +63,7 @@ func Main(adapter func(string, any) Verify) {
 			panic("accepted wrong signature")
 		}
 		measure(n, alg, "valid", valid, verify, true)
-		measure(n, alg, "expired", fields[5], verify, false)
+		measure(n, alg, "expired", fields[6], verify, false)
 	}
 }
 

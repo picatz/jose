@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LIBS = ['picatz', 'golang-jwt', 'go-jose', 'jwx', 'bearer']
+LIBS = ['picatz', 'golang-jwt', 'go-jose', 'jwx', 'bearer', 'picatz-jwk']
 PAGE = b"""<!doctype html><script type="module">
 const results = {};
 for (const job of await (await fetch('jobs')).json()) {
@@ -132,7 +132,7 @@ def report(directory, name, text, samples, compressed=None):
               f'{n} {ns/n:.1f} ns/op {allocated/n:.1f} B/op '
               f'{mallocs/n:.2f} allocs/op {size} token-B')
     algorithms = ['ES256', 'RS256', 'EdDSA']
-    if name.endswith(('-picatz', '-go-jose', '-bearer')):
+    if name.endswith(('-picatz', '-picatz-jwk', '-go-jose', '-bearer')):
         algorithms += ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87']
     expected = {(alg, kind): samples for alg in algorithms for kind in ('valid', 'expired')}
     if counts != expected:
