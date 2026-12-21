@@ -106,6 +106,9 @@ using a trusted URL.
 
 ## Choosing a verification API
 
+See [rotating verification keys](docs/rotation.md) for public JWKS, internal
+snapshots, urgent withdrawal and client retry behavior.
+
 Choose one entry point per request. Each checks the signature and applies
 your verifier's policy. `jwt.Parse` alone leaves every claim untrusted.
 
