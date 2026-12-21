@@ -295,6 +295,11 @@ type Verifier struct {
 	MaxSize int
 	// Now is the clock; nil means [time.Now].
 	Now func() time.Time
+
+	// MaxLifetime limits the interval from "iat" to "exp" without leeway.
+	// A positive limit requires both claims and an expiry after issuance.
+	// Leave AllowNoExpiry false when setting a limit. Zero disables it.
+	MaxLifetime time.Duration
 }
 
 // Verify checks token and returns it decoded. A refused token gives an
@@ -418,6 +423,10 @@ func (v *Verifier) check() error {
 	switch {
 	case v == nil:
 		return errors.New("jwt: nil Verifier")
+	case v.MaxLifetime < 0:
+		return errors.New("jwt: Verifier.MaxLifetime must be non-negative")
+	case v.MaxLifetime > 0 && v.AllowNoExpiry:
+		return errors.New("jwt: Verifier.MaxLifetime requires expiry")
 	case v.Keys == nil:
 		return errors.New("jwt: Verifier.Keys is required")
 	case v.Issuer == "" && !v.AnyIssuer:
@@ -468,10 +477,20 @@ func (v *Verifier) checkTimes(claims map[string]any) error {
 	} else if ok && now.Add(leeway).Before(notBefore) {
 		return fmt.Errorf("%w: %w: valid from %s", ErrInvalidToken, ErrNotYetValid, notBefore.UTC().Format(time.RFC3339))
 	}
-	if issuedAt, ok, err := normalizeDate(claims, IssuedAt); err != nil {
+	issuedAt, hasIssuedAt, err := normalizeDate(claims, IssuedAt)
+	if err != nil {
 		return err
-	} else if ok && now.Add(leeway).Before(issuedAt) {
+	}
+	if hasIssuedAt && now.Add(leeway).Before(issuedAt) {
 		return fmt.Errorf("%w: %w: issued in the future at %s", ErrInvalidToken, ErrNotYetValid, issuedAt.UTC().Format(time.RFC3339))
+	}
+	if v.MaxLifetime > 0 {
+		if !hasIssuedAt {
+			return refuse(ErrClaims, "missing %q claim", IssuedAt)
+		}
+		if !expiry.After(issuedAt) || expiry.After(issuedAt.Add(v.MaxLifetime)) {
+			return refuse(ErrClaims, "invalid token lifetime")
+		}
 	}
 	return nil
 }
