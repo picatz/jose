@@ -74,7 +74,7 @@ func TestSoftHSM(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := jwt.Verifier{Issuer: "https://issuer.example", Audience: "orders", Algorithms: []jwa.Algorithm{jwa.ES256}, Keys: jwt.Keys{{Public: pub, Algorithm: jwa.ES256}}}
+	v := jwt.Verifier{Issuer: "https://issuer.example", Audience: "orders", Algorithms: []jwa.Algorithm{jwa.ES256}, Keys: jwt.Keys{{Public: pub}}}
 	got, err := v.Verify(t.Context(), raw)
 	if err != nil || got.Claims[jwt.Subject] != "alice" {
 		t.Fatalf("verify hardware signature: %v", err)

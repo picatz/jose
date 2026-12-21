@@ -86,7 +86,7 @@ func ExampleVerifier_resourceServer() {
 
 	// Configure once per server. A fleet needs a shared atomic replay store.
 	tokens := jwt.Verifier{
-		Keys:   jwt.Keys{{Public: key.Public(), Algorithm: jwa.ES256}},
+		Keys:   jwt.Keys{{Public: key.Public()}},
 		Issuer: issuer, Audience: api,
 		Algorithms: []jwa.Algorithm{jwa.ES256}, Types: []string{"JWT"},
 	}

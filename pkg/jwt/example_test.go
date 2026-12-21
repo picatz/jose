@@ -29,7 +29,7 @@ func ExampleNew_symmetric() {
 		panic(err)
 	}
 	v := jwt.Verifier{
-		Keys:       jwt.Keys{{Public: secret, Algorithm: jwa.HS256}},
+		Keys:       jwt.Keys{{Public: secret}},
 		Algorithms: []jwa.Algorithm{jwa.HS256},
 		Issuer:     "issuer",
 		Audience:   "api",
@@ -59,7 +59,7 @@ func ExampleNew_asymmetric() {
 		panic(err)
 	}
 	v := jwt.Verifier{
-		Keys:       jwt.Keys{{Public: private.Public(), Algorithm: jwa.PS256}},
+		Keys:       jwt.Keys{{Public: private.Public()}},
 		Algorithms: []jwa.Algorithm{jwa.PS256},
 		Issuer:     "issuer",
 		Audience:   "api",
@@ -99,7 +99,7 @@ func Example() {
 	}
 
 	verifier := &jwt.Verifier{
-		Keys:       jwt.Keys{{ID: "k1", Public: key.Public(), Algorithm: jwa.EdDSA}},
+		Keys:       jwt.Keys{{ID: "k1", Public: key.Public()}},
 		Algorithms: []jwa.Algorithm{jwa.EdDSA},
 		Issuer:     "https://issuer.example",
 		Audience:   "https://api.example",

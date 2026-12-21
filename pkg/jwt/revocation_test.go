@@ -55,7 +55,7 @@ func ExampleClaimCheck_revocation() {
 	v := jwt.TypedVerifier[tokenRef]{
 		Verifier: &jwt.Verifier{
 			Issuer: issuer, Audience: "orders", Algorithms: []jwa.Algorithm{jwa.Ed25519},
-			Keys: jwt.Keys{{Algorithm: jwa.Ed25519, Public: key.Public()}},
+			Keys: jwt.Keys{{Public: key.Public()}},
 			Now:  func() time.Time { return issued },
 		},
 		Checks: []jwt.ClaimCheck[tokenRef]{store.Check},

@@ -44,7 +44,7 @@ func verifier(pub ed25519.PublicKey) jwt.TypedVerifier[claims] {
 	return jwt.TypedVerifier[claims]{
 		Verifier: &jwt.Verifier{
 			Algorithms: []jwa.Algorithm{jwa.Ed25519}, Types: []string{"health+jwt"},
-			Keys:   jwt.Keys{{Public: pub, Algorithm: jwa.Ed25519}},
+			Keys:   jwt.Keys{{Public: pub}},
 			Issuer: "https://issuer.example", Audience: "health",
 		},
 		Checks: []jwt.ClaimCheck[claims]{func(_ context.Context, c claims) error {
