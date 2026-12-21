@@ -29,7 +29,11 @@ check compact direct A256GCM encryption in both directions with go-jose.
 Run `bash benchmarks/compare.sh origin/main` from the repository root.
 The script builds the same benchmark driver against the named revision
 and your checkout. It alternates their execution order for ten samples
-each. The daily and manual Test workflows compare HEAD with its first
+each for JWT signing and verification, direct JWE encryption and decryption,
+and concurrent verification with cached JWKS. It also compares stripped
+browser and WASI application sizes with the trusted JWK loader. Both builds
+omit VCS metadata and use the same driver, including when the base predates
+that driver. The daily and manual Test workflows compare HEAD with its first
 parent and publish benchstat results in the run summary. Shared runner
 timings are advisory. Confirm changes on a quiet machine.
 
