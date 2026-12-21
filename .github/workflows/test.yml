@@ -127,7 +127,7 @@ jobs:
               runner="node --stack-size=8192 $PWD/.github/wasip1.cjs"
             fi
             go build ./...
-            go test -exec="$runner" -count=1 -run '^(Example|TestTypedVerifier$|TestVerifyAs|TestEd25519AlgorithmBinding$)' ./pkg/{jwa,jwk,jws,jwe,jwt,dpop} ./x/jwehpke
+            go test -exec="$runner" -count=1 -run '^(Example|TestRequireAccessToken$|TestTypedVerifier$|TestVerifyAs|TestEd25519AlgorithmBinding$)' ./pkg/{jwa,jwk,jws,jwe,jwt,dpop} ./x/jwehpke
           done
 
   arm64:
@@ -171,6 +171,7 @@ jobs:
           fuzz internal/strictjson FuzzObject
           fuzz internal/strictjson FuzzMarshalObject
           fuzz pkg/jwt FuzzVerifiedNumber
+          fuzz pkg/jwt FuzzScope
           fuzz pkg/jws FuzzParseJSON
           fuzz pkg/jws FuzzMLDSACompact
           fuzz pkg/jwe FuzzCompactRoundTrip
@@ -194,12 +195,12 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - name: Compare JWT performance with the previous revision
+      - name: Compare JOSE performance with the previous revision
         shell: bash
         run: |
           bash benchmarks/compare.sh HEAD^ | tee "$RUNNER_TEMP/report"
           {
-            echo '### JWT performance'
+            echo '### JOSE performance'
             echo '```'
             cat "$RUNNER_TEMP/report"
             echo '```'
