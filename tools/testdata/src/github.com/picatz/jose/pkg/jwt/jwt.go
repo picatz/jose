@@ -6,9 +6,17 @@ const Issuer = "iss"
 const Subject = "sub"
 const ID = "different"
 
+const Scope = "scope"
+const ClientID = "client_id"
+const Confirmation = "cnf"
+const Actor = "act"
+const MayAct = "may_act"
+
 type Verifier struct {
-	Issuer, Audience       string
-	AnyIssuer, AnyAudience bool
+	RequireAccessToken, AllowNoExpiry bool
+	Types                             []string
+	Issuer, Audience                  string
+	AnyIssuer, AnyAudience            bool
 }
 type Token struct{ Claims ClaimsSet }
 
