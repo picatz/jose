@@ -176,6 +176,12 @@ content keys. The [hardware examples](examples/hardware) cover PKCS#11,
 AWS KMS and Google Cloud KMS in a separate module. Provider dependencies
 stay out of the root module.
 
+## CEL policy
+
+The optional [CEL extension](x/cel) compiles application policy into a
+typed claim check. It also provides audience, scope and algorithm helpers
+for existing CEL environments. Verification stays in Go.
+
 ## Native verification
 
 The [experimental C ABI](x/cabi) verifies asymmetric bearer JWTs and copies
