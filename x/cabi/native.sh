@@ -31,4 +31,5 @@ done
 "./build/verify$ext"
 "$python" clients/python_example.py
 "$python" tests/signatures.py
+"$python" tests/encryption.py
 GOMAXPROCS=4 "./build/bench$ext"

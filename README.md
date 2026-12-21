@@ -189,9 +189,10 @@ for existing CEL environments. Verification stays in Go.
 
 ## Native verification
 
-The [experimental C ABI](x/cabi) verifies asymmetric bearer JWTs and copies
-the verified subject into a caller-owned buffer. It builds separately
-from the Go library and requires cgo.
+The [experimental C ABI](x/cabi) supports bearer JWT verification with
+static or rotating keys, JWK public key export and thumbprints, binary
+JWS signing and verification, and single-recipient JWE. It builds
+separately with cgo on Linux, macOS and Windows.
 
 ## WebAssembly
 
