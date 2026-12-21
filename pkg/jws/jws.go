@@ -221,32 +221,29 @@ func compactSignature(input, signature []byte) string {
 	return dst.String()
 }
 
-// Preserve the protected header exactly as signed or received. Equivalent
-// JSON can have different bytes, for example when a sender adds whitespace.
-func (t *Signature) protectedSegment() (string, error) {
-	if segment, _, ok := strings.Cut(t.raw, "."); ok {
-		return segment, nil
-	}
-	data, err := strictjson.MarshalObject(t.Header)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal header: %w", err)
-	}
-	return base64url.Encode(data), nil
-}
-
-// signingInput covers the current payload, so editing it after parsing
-// invalidates the signature. Strict base64url has a unique encoding.
+// signingInput preserves a received protected header byte for byte and
+// covers the current payload. Encode fresh headers directly into the input.
 func (t *Signature) signingInput() ([]byte, error) {
-	protected, err := t.protectedSegment()
-	if err != nil {
-		return nil, err
+	n := len(t.Payload)
+	if !t.unencoded {
+		n = base64url.EncodedLen(n)
 	}
-	if t.unencoded {
-		return joinInput(nil, protected, t.Payload), nil
+	var input []byte
+	if protected, _, ok := strings.Cut(t.raw, "."); ok {
+		input = make([]byte, 0, len(protected)+1+n)
+		input = append(input, protected...)
+	} else {
+		data, err := strictjson.MarshalObject(t.Header)
+		if err != nil {
+			return nil, fmt.Errorf("failed to marshal header: %w", err)
+		}
+		input = make([]byte, 0, base64url.EncodedLen(len(data))+1+n)
+		input = base64url.AppendEncode(input, data)
 	}
-	input := make([]byte, 0, len(protected)+1+base64url.EncodedLen(len(t.Payload)))
-	input = append(input, protected...)
 	input = append(input, '.')
+	if t.unencoded {
+		return append(input, t.Payload...), nil
+	}
 	return base64url.AppendEncode(input, t.Payload), nil
 }
 
