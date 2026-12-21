@@ -21,3 +21,11 @@ func example() {
 	_ = tok
 	_ = c["iss"]
 }
+
+func oauth(c Claims) {
+	_ = c[tok.Scope]        // want "use tok.Scope"
+	_ = c[tok.ClientID]     // want "use tok.ClientID"
+	_ = c[tok.Confirmation] // want "use tok.Confirmation"
+	_ = c[tok.Actor]        // want "use tok.Actor"
+	_ = c[tok.MayAct]       // want "use tok.MayAct"
+}

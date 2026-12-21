@@ -34,6 +34,8 @@ This check reports
   `claims, _ := jwt.VerifyAs[Claims](ctx, v, raw)`
 - `jwt.Verifier` literals where a constant `AnyIssuer: true` or
   `AnyAudience: true` disables a nonempty constant issuer or audience
+- literal conflicts between `RequireAccessToken: true` and issuer, audience,
+  expiration or type settings
 - tokens bound directly from `jwt.Parse` and passed to `jwt.NewContext`
 
 To review direct access to parsed claims as well, run
@@ -72,6 +74,7 @@ imported package defines that exact string as an untyped constant.
 It respects import aliases and skips generated files, shadowed imports,
 unrecognized keys and ordinary maps.
 
+OAuth claim names include `client_id`, `scope`, `cnf`, `act` and `may_act`.
 These are readability suggestions. The tool does not evaluate security
 policy, validate tokens or change algorithm values. Raw keys can be
 appropriate in independent protocol test vectors. Review each change.
