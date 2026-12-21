@@ -16,12 +16,12 @@ func init() {
 
 // Check only explicit, constant allowlists. The default is mutable and
 // a dynamic entry could authorize a key that appears to be excluded.
-func checkAlgorithms(pass *analysis.Pass, fields map[string]ast.Expr) {
-	list, ok := ast.Unparen(fields["Algorithms"]).(*ast.CompositeLit)
+func checkAlgorithms(pass *analysis.Pass, lit *ast.CompositeLit) {
+	list, ok := fieldValue(lit, "Algorithms").(*ast.CompositeLit)
 	if !ok {
 		return
 	}
-	keys, ok := ast.Unparen(fields["Keys"]).(*ast.CompositeLit)
+	keys, ok := fieldValue(lit, "Keys").(*ast.CompositeLit)
 	if !ok {
 		return
 	}
@@ -64,23 +64,33 @@ func constantString(info *types.Info, e ast.Expr) (string, bool) {
 	return constant.StringVal(v), true
 }
 
-func checkPin(pass *analysis.Pass, key *ast.CompositeLit, allowed map[string]bool) {
-	for _, elem := range key.Elts {
+func fieldValue(lit *ast.CompositeLit, name string) ast.Expr {
+	for _, elem := range lit.Elts {
 		kv, ok := elem.(*ast.KeyValueExpr)
 		if !ok {
-			return // Skip positional keys.
-		}
-		field, ok := kv.Key.(*ast.Ident)
-		if !ok || field.Name != "Algorithm" {
 			continue
 		}
-		alg, ok := constantString(pass.TypesInfo, kv.Value)
+		if field, ok := kv.Key.(*ast.Ident); ok && field.Name == name {
+			return ast.Unparen(kv.Value)
+		}
+	}
+	return nil
+}
+
+func checkPin(pass *analysis.Pass, key *ast.CompositeLit, allowed map[string]bool) {
+	if len(key.Elts) > 0 {
+		if _, keyed := key.Elts[0].(*ast.KeyValueExpr); !keyed {
+			return
+		}
+	}
+	if pin := fieldValue(key, "Algorithm"); pin != nil {
+		alg, ok := constantString(pass.TypesInfo, pin)
 		if !ok {
 			return
 		}
 		if alg != "" {
 			if !allowed[alg] {
-				pass.ReportRangef(kv.Value, "key algorithm %q is excluded by jwt.Verifier.Algorithms", alg)
+				pass.ReportRangef(pin, "key algorithm %q is excluded by jwt.Verifier.Algorithms", alg)
 			}
 			return
 		}

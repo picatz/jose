@@ -15,16 +15,20 @@ func TestVerify(t *testing.T) {
 	}
 	a := joseverify.Analyzer
 	analysistest.Run(t, dir, a, "verification")
-	for _, tc := range []struct{ flag, pkg string }{
-		{"parsedclaims", "readclaims"},
-		{"keyalg", "keyalg"},
-	} {
-		t.Run(tc.flag, func(t *testing.T) {
-			if err := a.Flags.Set(tc.flag, "true"); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { a.Flags.Set(tc.flag, "false") })
-			analysistest.Run(t, dir, a, tc.pkg)
-		})
+	if err := a.Flags.Set("parsedclaims", "true"); err != nil {
+		t.Fatal(err)
 	}
+	t.Cleanup(func() { a.Flags.Set("parsedclaims", "false") })
+	analysistest.Run(t, dir, a, "readclaims")
+}
+
+func TestAlgorithmPolicy(t *testing.T) {
+	dir := analysistest.TestData()
+	a := joseverify.Analyzer
+	analysistest.Run(t, dir, a, "verification")
+	if err := a.Flags.Set("keyalg", "true"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Flags.Set("keyalg", "false") })
+	analysistest.Run(t, dir, a, "keyalg")
 }
