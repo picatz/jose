@@ -60,6 +60,26 @@ int32_t jose_v1_revoke_key(jose_v1_handle handle, jose_v1_input id, size_t id_le
 int32_t jose_v1_subject(jose_v1_handle handle, jose_v1_input token,
                         size_t token_len, uint8_t *out, size_t capacity);
 
+/* Binary JOSE operations return a byte count (including zero for an
+ * authenticated empty payload) or a negative error. No partial writes.
+ * Use trusted asymmetric JWKs with an explicit alg for JWS. */
+enum {
+    JOSE_V1_COMPACT = 1,
+    JOSE_V1_JSON = 2,
+    JOSE_V1_MAX_PAYLOAD = 1048576,
+    JOSE_V1_MAX_WIRE = 2097152
+};
+
+int32_t jose_v1_jwk_thumbprint(jose_v1_input public_jwk, size_t key_len,
+                               uint8_t *out, size_t capacity);
+int32_t jose_v1_jwk_public(jose_v1_input private_jwk, size_t key_len,
+                           uint8_t *out, size_t capacity);
+int32_t jose_v1_jws_sign(jose_v1_input private_jwk, size_t key_len, int32_t format,
+                         jose_v1_input payload, size_t len, uint8_t *out, size_t capacity);
+/* Verifies JWS integrity only. Use the JWT verifier for token acceptance. */
+int32_t jose_v1_jws_verify(jose_v1_input public_jwk, size_t key_len, int32_t format,
+                           jose_v1_input wire, size_t len, uint8_t *out, size_t capacity);
+
 /* Thread safe. Calls that already obtained the verifier can finish.
  * Repeated close and subsequent lookups return JOSE_V1_HANDLE. */
 int32_t jose_v1_close(jose_v1_handle handle);
