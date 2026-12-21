@@ -49,3 +49,26 @@ For a new independent review, record the commit, Go version, platform and
 commands run. Include the boundary between parsing and verification, key
 selection during rotation, replay store failure handling and draft suites in
 the scope. Follow the [security policy](../SECURITY.md) for private reports.
+
+## Live signature interoperability
+
+Run `go test -count=1 -tags=interop -run TestAccessTokenPeers ./pkg` from the
+repository root. Select a single runtime with, for example,
+`-run TestAccessTokenPeers/Python`.
+
+| Peer | Signature | Tested with |
+| --- | --- | --- |
+| Java | RS256 | OpenJDK 21 with source-file support |
+| Node | Ed25519 | Node.js 24 |
+| Python | ML-DSA-65 | Python 3 with cryptography 50 |
+
+Each [peer](../pkg/testdata/peers) verifies a compact signature, generates
+a fresh key and signs the same claims with the full media type. Go checks
+the returned JWT against the signed RFC 9068 profile at a fixed time.
+Each peer must also reject a changed signature without producing a token.
+Go checks that the claims are byte-for-byte identical and that the original
+key cannot verify the response.
+
+The subprocesses exchange public keys and synthetic tokens on standard
+input and output. These tests exercise signature formats and Go claim
+validation. They do not test a complete OAuth exchange.
