@@ -20,20 +20,22 @@ type tokenRef struct {
 
 var errRevoked = errors.New("token revoked")
 
-func checkRevocation(lookup func(context.Context, tokenRef) (bool, error)) jwt.ClaimCheck[tokenRef] {
-	return func(ctx context.Context, ref tokenRef) error {
-		if ref.Issuer == "" || ref.ID == "" {
-			return errors.New("missing issuer or token ID")
-		}
-		revoked, err := lookup(ctx, ref)
-		if err != nil {
-			return fmt.Errorf("%w: %w", jwt.ErrCheckUnavailable, err)
-		}
-		if revoked {
-			return errRevoked
-		}
-		return nil
+type revocationStore struct {
+	lookup func(context.Context, tokenRef) (bool, error)
+}
+
+func (s revocationStore) Check(ctx context.Context, ref tokenRef) error {
+	if ref.Issuer == "" || ref.ID == "" {
+		return errors.New("missing issuer or token ID")
 	}
+	revoked, err := s.lookup(ctx, ref)
+	if err != nil {
+		return fmt.Errorf("%w: %w", jwt.ErrCheckUnavailable, err)
+	}
+	if revoked {
+		return errRevoked
+	}
+	return nil
 }
 
 // Require a unique jti per issuer. In a service, replace the local map
@@ -49,13 +51,14 @@ func ExampleClaimCheck_revocation() {
 	}
 	denied := make(map[tokenRef]bool)
 	lookup := func(_ context.Context, ref tokenRef) (bool, error) { return denied[ref], nil }
+	store := revocationStore{lookup: lookup}
 	v := jwt.TypedVerifier[tokenRef]{
 		Verifier: &jwt.Verifier{
 			Issuer: issuer, Audience: "orders", Algorithms: []jwa.Algorithm{jwa.Ed25519},
 			Keys: jwt.Keys{{Algorithm: jwa.Ed25519, Public: key.Public()}},
 			Now:  func() time.Time { return issued },
 		},
-		Checks: []jwt.ClaimCheck[tokenRef]{checkRevocation(lookup)},
+		Checks: []jwt.ClaimCheck[tokenRef]{store.Check},
 	}
 	ctx := context.Background()
 	ref, err := v.VerifyBearer(ctx, token.String())
@@ -83,9 +86,10 @@ func TestRevocationCheck(t *testing.T) {
 		}
 		return denied[ref], failure
 	}
+	store := revocationStore{lookup: lookup}
 	v := jwt.TypedVerifier[tokenRef]{
 		Verifier: f.verifier,
-		Checks:   []jwt.ClaimCheck[tokenRef]{checkRevocation(lookup)},
+		Checks:   []jwt.ClaimCheck[tokenRef]{store.Check},
 	}
 	forged := newVerifierFixture(t).sign(t, func(_ jws.Header, c map[string]any) { c[jwt.ID] = "shared" })
 	for _, bad := range []string{f.sign(t, nil), forged} {
