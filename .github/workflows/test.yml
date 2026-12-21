@@ -137,6 +137,12 @@ jobs:
             go test -exec="$runner" -count=1 -run '^(Example|TestRequireAccessToken$|TestTypedVerifier$|TestVerifyAs|TestEd25519AlgorithmBinding$)' ./pkg/{jwa,jwk,jws,jwe,jwt,dpop} ./x/jwehpke
           done
 
+      - name: Verify Node-signed JWTs through the JavaScript module
+        working-directory: examples/wasm
+        run: |
+          GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/verifier.wasm" .
+          node verifier.test.mjs "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$RUNNER_TEMP/verifier.wasm"
+
   arm64:
     name: Go stable (arm64)
     permissions:

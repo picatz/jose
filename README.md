@@ -178,6 +178,10 @@ stay out of the root module.
 
 ## WebAssembly
 
+The [JavaScript example](examples/wasm) loads a Go verifier as an ES
+module and returns a verified subject or `null`. It includes an
+interoperability test with JWTs signed by Node.
+
 The root module builds for `js/wasm` and `wasip1/wasm` with Go 1.27.
 CI runs offline examples for JWA, JWK, JWS, JWE, JWT, DPoP and experimental
 HPKE, plus typed JWT tests on both targets under Node. To try JWT verification
