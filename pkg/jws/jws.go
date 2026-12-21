@@ -56,16 +56,11 @@ type Signature struct {
 	// JWS Protected Header and the JWS Payload.
 	Signature []byte
 
-	// raw is the original string representation of the JWS if parsed,
-	// or the computed string representation if constructed.
+	// raw preserves the compact serialization, detached for RFC 7797.
 	raw string
 
 	// parsedAlg comes from raw and survives edits to the public Header.
 	parsedAlg jwa.Algorithm
-
-	// encodedHeader is the protected header exactly as signed or received by
-	// [ParseDetached] for an unencoded payload, which has no raw form.
-	encodedHeader string
 
 	// unencoded is set when the payload is signed as is ("b64": false,
 	// RFC 7797) rather than base64url-encoded.
@@ -124,70 +119,65 @@ func parse(input string, understood []string) (*Signature, error) {
 		return nil, fail(ErrFormat, "invalid JWS format: expected 2 dots, got %d", strings.Count(input, "."))
 	}
 
-	// Decode header with strict validation
-	headerBytes, err := base64url.Decode(parts[0])
+	t, err := parseCompactHeader(parts[0], understood)
+	if err != nil {
+		return nil, err
+	}
+	if t.unencoded {
+		return nil, fail(ErrFormat, "unencoded payload (%q false) needs ParseDetached", "b64")
+	}
+	t.Payload, err = base64url.Decode(parts[1])
+	if err != nil {
+		return nil, fail(ErrFormat, "failed to decode payload: %w", err)
+	}
+	if err := t.decodeSignature(parts[2]); err != nil {
+		return nil, err
+	}
+	t.raw = input
+	return t, nil
+}
+
+// parseCompactHeader applies the same protected header checks to attached
+// and detached messages. Only ParseDetached accepts an unencoded payload.
+func parseCompactHeader(segment string, understood []string) (*Signature, error) {
+	data, err := base64url.Decode(segment)
 	if err != nil {
 		return nil, fail(ErrFormat, "failed to decode header: %w", err)
 	}
-
-	// Ensure header is valid UTF-8
-	if !utf8.Valid(headerBytes) {
+	if !utf8.Valid(data) {
 		return nil, fail(ErrFormat, "header is not valid UTF-8")
 	}
-
-	// Parse header with strict JSON validation (includes UTF-8 validation)
-	h, err := parseHeaderStrict(headerBytes)
+	h, err := parseHeaderStrict(data)
 	if err != nil {
 		return nil, fail(ErrFormat, "failed to parse header: %w", err)
 	}
-
-	// Validate required algorithm parameter
 	alg, err := h.Algorithm()
 	if err != nil {
 		return nil, fail(ErrAlgorithm, "missing or invalid algorithm parameter: %w", err)
 	}
-
-	// An unencoded payload ("b64": false) is accepted only by ParseDetached,
-	// so a caller has to opt in to RFC 7797.
-	if unencoded, err := unencodedPayload(h); err != nil {
+	unencoded, err := unencodedPayload(h)
+	if err != nil {
 		return nil, err
-	} else if unencoded {
-		return nil, fail(ErrFormat, "unencoded payload (%q false) needs ParseDetached", "b64")
 	}
-
-	// Process critical header parameters per RFC 7515 Section 4.1.11
 	if err := processCriticalHeaders(h, understood...); err != nil {
 		return nil, fail(ErrFormat, "critical header validation failed: %w", err)
 	}
+	return &Signature{Header: h, parsedAlg: alg, unencoded: unencoded}, nil
+}
 
-	payload, err := base64url.Decode(parts[1])
+func (t *Signature) decodeSignature(segment string) error {
+	if segment == "" {
+		return nil
+	}
+	sig, err := base64url.Decode(segment)
 	if err != nil {
-		return nil, fail(ErrFormat, "failed to decode payload: %w", err)
+		return fail(ErrFormat, "failed to decode signature: %w", err)
 	}
-
-	// Decode signature (can be empty for "none" algorithm)
-	var signature []byte
-	if parts[2] != "" {
-		signature, err = base64url.Decode(parts[2])
-		if err != nil {
-			return nil, fail(ErrFormat, "failed to decode signature: %w", err)
-		}
+	if t.parsedAlg == jwa.None {
+		return fail(ErrFormat, "signature must be empty for algorithm %q", t.parsedAlg)
 	}
-
-	// RFC 7515: Validate signature length constraints for "none" algorithm
-	if alg == jwa.None && len(signature) != 0 {
-		return nil, fail(ErrFormat, "signature must be empty for algorithm %q", alg)
-	}
-
-	token := &Signature{
-		Header:    h,
-		Payload:   payload,
-		Signature: signature,
-		raw:       input,
-		parsedAlg: alg,
-	}
-
-	return token, nil
+	t.Signature = sig
+	return nil
 }
 
 // String returns the compact serialization representation of the JWS token.
@@ -211,14 +201,6 @@ func (t *Signature) compact() (string, error) {
 	if t.raw != "" {
 		return t.raw, nil
 	}
-	if t.unencoded {
-		encodedHeader, err := t.protectedSegment()
-		if err != nil {
-			return "", err
-		}
-		signatureB64 := base64url.Encode(t.Signature)
-		return encodedHeader + ".." + signatureB64, nil
-	}
 	input, err := t.signingInput()
 	if err != nil {
 		return "", err
@@ -241,9 +223,6 @@ func compactSignature(input, signature []byte) string {
 // Preserve the protected header exactly as signed or received. Equivalent
 // JSON can have different bytes, for example when a sender adds whitespace.
 func (t *Signature) protectedSegment() (string, error) {
-	if t.encodedHeader != "" {
-		return t.encodedHeader, nil
-	}
 	if segment, _, ok := strings.Cut(t.raw, "."); ok {
 		return segment, nil
 	}
@@ -336,11 +315,10 @@ func (t *Signature) Sign(key any) ([]byte, error) {
 	// A custom JSON marshaler need not produce the same bytes twice.
 	next.Signature = signature
 	if unencoded {
-		segment, _, _ := bytes.Cut(signingInput, []byte("."))
-		next.encodedHeader = string(segment)
-	} else {
-		next.raw = compactSignature(signingInput, signature)
+		// Keep the first dot but omit the detached payload.
+		signingInput = signingInput[:bytes.IndexByte(signingInput, '.')+1]
 	}
+	next.raw = compactSignature(signingInput, signature)
 	*t = next
 
 	return signature, nil
