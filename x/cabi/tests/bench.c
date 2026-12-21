@@ -5,7 +5,7 @@
 #endif
 #include <assert.h>
 #include <inttypes.h>
-#include <pthread.h>
+#include "threads.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -16,7 +16,7 @@ static const uint8_t audience[] = "orders";
 static uint8_t key[32], raw[JOSE_V1_MAX_BYTES];
 static size_t length;
 static jose_v1_handle verifier;
-static pthread_barrier_t start;
+static atomic_int ready, start;
 
 static jose_v1_handle create(void) {
     return jose_v1_new(key, sizeof key, issuer, sizeof issuer - 1,
@@ -24,9 +24,15 @@ static jose_v1_handle create(void) {
 }
 
 static int64_t now(void) {
+#ifdef _WIN32
+    LARGE_INTEGER ticks, frequency;
+    assert(QueryPerformanceFrequency(&frequency) && QueryPerformanceCounter(&ticks));
+    return (int64_t)((double)ticks.QuadPart * 1e9 / frequency.QuadPart);
+#else
     struct timespec t;
     assert(clock_gettime(CLOCK_MONOTONIC, &t) == 0);
     return (int64_t)t.tv_sec * INT64_C(1000000000) + t.tv_nsec;
+#endif
 }
 
 struct job {
@@ -34,31 +40,33 @@ struct job {
     int32_t expected;
 };
 
-static void *worker(void *arg) {
+WORKER(worker) {
     const struct job *job = arg;
     uint8_t out[JOSE_V1_MAX_BYTES];
-    pthread_barrier_wait(&start);
+    atomic_fetch_add(&ready, 1);
+    while (!atomic_load(&start)) yield_thread();
     for (int i = 0; i < job->count; i++) {
         int32_t n = jose_v1_subject(verifier, raw, length, out, sizeof out);
         assert(n == job->expected);
     }
-    return NULL;
+    return 0;
 }
 
 static void measure(const char *label, int threads, int32_t expected) {
-    pthread_t ids[max_threads];
+    thread ids[max_threads];
     struct job job = {operations / threads, expected};
-    assert(pthread_barrier_init(&start, NULL, threads + 1) == 0);
+    atomic_store(&ready, 0);
+    atomic_store(&start, 0);
     for (int i = 0; i < threads; i++)
-        assert(pthread_create(&ids[i], NULL, worker, &job) == 0);
+        start_thread(&ids[i], worker, &job);
+    while (atomic_load(&ready) != threads) yield_thread();
     int64_t before = now();
-    pthread_barrier_wait(&start);
+    atomic_store(&start, 1);
     for (int i = 0; i < threads; i++)
-        assert(pthread_join(ids[i], NULL) == 0);
+        join_thread(ids[i]);
     double elapsed = (double)(now() - before);
     printf("%-14s threads=%d %8.0f ns/op %10.0f ops/s\n",
            label, threads, elapsed / operations, 1e9 * operations / elapsed);
-    assert(pthread_barrier_destroy(&start) == 0);
 }
 
 void algorithms(int iterations);

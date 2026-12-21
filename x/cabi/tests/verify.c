@@ -1,9 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "jose.h"
 #include <assert.h>
-#include <pthread.h>
-#include <sched.h>
-#include <stdatomic.h>
+#include "threads.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -72,7 +70,7 @@ static void boundaries(FILE *f) {
 }
 
 static atomic_int started;
-static void *worker(void *arg) {
+WORKER(worker) {
     jose_v1_handle h = *(jose_v1_handle *)arg;
     assert(verify(h) > 0);
     atomic_fetch_add(&started, 1);
@@ -81,19 +79,19 @@ static void *worker(void *arg) {
         n = verify(h);
     } while (n > 0);
     assert(n == JOSE_V1_HANDLE);
-    return NULL;
+    return 0;
 }
 
 static void concurrent_close(void) {
     jose_v1_handle h = create();
-    pthread_t threads[4];
+    thread threads[4];
     for (int i = 0; i < 4; i++)
-        assert(pthread_create(&threads[i], NULL, worker, &h) == 0);
+        start_thread(&threads[i], worker, &h);
     while (atomic_load(&started) != 4)
-        sched_yield();
+        yield_thread();
     assert(jose_v1_close(h) == JOSE_V1_OK);
     for (int i = 0; i < 4; i++)
-        assert(pthread_join(threads[i], NULL) == 0);
+        join_thread(threads[i]);
 }
 
 void algorithms(int iterations);
