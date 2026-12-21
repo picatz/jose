@@ -111,6 +111,7 @@ func discarded(pass *analysis.Pass, expr ast.Expr) {
 		root + "pkg/dpop.Verifier.Verify",
 		root + "pkg/jwtchain.Policy.Verify", root + "pkg/jwtchain.Policy.VerifyChain",
 		root + "pkg/jwe.Decrypter.Decrypt", root + "pkg/jwe.Decrypter.DecryptMessage", root + "pkg/jwe.Decrypter.DecryptJSON",
+		root + "pkg/jwe.Decrypter.DecryptJSONWithAAD",
 		root + "x/jwehpke.Suite.Decrypt", root + "x/jwehpke.Suite.DecryptJSON":
 		pass.ReportRangef(call, "discarded error from %s.%s", fn.Pkg().Name(), name)
 	}
@@ -125,6 +126,7 @@ func policy(pass *analysis.Pass, lit *ast.CompositeLit) {
 	if !ok || named.Obj().Name() != "Verifier" || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != jwtPath {
 		return
 	}
+	checkAlgorithms(pass, lit)
 	fields := make(map[string]ast.Expr)
 	for _, el := range lit.Elts {
 		if kv, ok := el.(*ast.KeyValueExpr); ok {

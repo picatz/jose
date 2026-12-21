@@ -229,6 +229,9 @@ func (d Decrypter) Decrypt(compact string) ([]byte, *Message, error) {
 //
 // https://www.rfc-editor.org/rfc/rfc7516.html#section-5.2
 func (d Decrypter) DecryptMessage(m *Message) ([]byte, error) {
+	if m == nil {
+		return nil, ErrMalformed
+	}
 	alg, err := m.Algorithm()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrMalformed, err)

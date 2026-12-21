@@ -65,6 +65,35 @@ jobs:
           go mod tidy -diff
           go vet ./...
           go test -race ./...
+      - name: Test optional hardware key examples offline
+        if: matrix.go == 'stable'
+        working-directory: examples/hardware
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          go test -race ./...
+      - uses: actions/setup-node@v7.2.0
+        if: matrix.go == 'stable'
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Test experimental C ABI
+        if: matrix.go == 'stable'
+        working-directory: x/cabi
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          go test -race ./...
+          make race
+          make sanitize
+          make clients
+      - name: Test optional CEL extension
+        if: matrix.go == 'stable'
+        working-directory: x/cel
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          go test -race ./...
       - name: Test optional JOSE analyzers
         if: matrix.go == 'stable'
         working-directory: tools
@@ -102,6 +131,33 @@ jobs:
             exit 1
           fi
 
+  native:
+    name: Native ABI (${{ matrix.os }})
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Build and exercise the shared library
+        working-directory: x/cabi
+        shell: bash
+        run: bash native.sh
+
   wasm:
     name: WebAssembly
     permissions:
@@ -127,8 +183,14 @@ jobs:
               runner="node --stack-size=8192 $PWD/.github/wasip1.cjs"
             fi
             go build ./...
-            go test -exec="$runner" -count=1 -run '^(Example|TestTypedVerifier$|TestVerifyAs|TestEd25519AlgorithmBinding$)' ./pkg/{jwa,jwk,jws,jwe,jwt,dpop} ./x/jwehpke
+            go test -exec="$runner" -count=1 -run '^(Example|TestRequireAccessToken$|TestTypedVerifier$|TestVerifyAs|TestEd25519AlgorithmBinding$)' ./pkg/{jwa,jwk,jws,jwe,jwt,dpop} ./x/jwehpke
           done
+
+      - name: Verify Node-signed JWTs through the JavaScript module
+        working-directory: examples/wasm
+        run: |
+          GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/verifier.wasm" .
+          node verifier.test.mjs "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$RUNNER_TEMP/verifier.wasm"
 
   arm64:
     name: Go stable (arm64)
@@ -171,9 +233,11 @@ jobs:
           fuzz internal/strictjson FuzzObject
           fuzz internal/strictjson FuzzMarshalObject
           fuzz pkg/jwt FuzzVerifiedNumber
+          fuzz pkg/jwt FuzzScope
           fuzz pkg/jws FuzzParseJSON
           fuzz pkg/jws FuzzMLDSACompact
           fuzz pkg/jwe FuzzCompactRoundTrip
+          fuzz pkg/jwe FuzzJSONRoundTrip
           fuzz pkg/jwk FuzzParseSet
           fuzz pkg/dpop FuzzReplayCache
           fuzz pkg/dpop FuzzVerify
@@ -194,12 +258,19 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - name: Compare JWT performance with the previous revision
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Benchmark native verification and direct Go
+        working-directory: x/cabi
+        run: make bench
+      - name: Compare JOSE performance with the previous revision
         shell: bash
         run: |
           bash benchmarks/compare.sh HEAD^ | tee "$RUNNER_TEMP/report"
           {
-            echo '### JWT performance'
+            echo '### JOSE performance'
             echo '```'
             cat "$RUNNER_TEMP/report"
             echo '```'

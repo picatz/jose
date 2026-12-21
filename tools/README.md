@@ -36,6 +36,18 @@ This check reports
   `AnyAudience: true` disables a nonempty constant issuer or audience
 - tokens bound directly from `jwt.Parse` and passed to `jwt.NewContext`
 
+For inline `jwt.Keys`, the check also reports a key pinned to an algorithm
+excluded by an explicit constant `Verifier.Algorithms` list. With one
+algorithm, a fixed key can omit its pin. During a [migration](../pkg/jwt/algorithm_example_test.go),
+check for missing pins with
+
+    go vet -vettool="$HOME/go/bin/josevet" -joseverify -joseverify.keyalg ./...
+
+This option asks for a pin on each inline key when the list contains
+multiple distinct nonempty algorithms, even across different key types.
+Both checks skip dynamic policies, positional keys and custom key sources.
+They cannot determine which algorithm you intended to trust.
+
 To review direct access to parsed claims as well, run
 
     go vet -vettool="$HOME/go/bin/josevet" -joseverify -joseverify.parsedclaims ./...

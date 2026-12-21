@@ -44,7 +44,7 @@ func ExampleTypedVerifier() {
 	v := jwt.TypedVerifier[Claims]{
 		Verifier: &jwt.Verifier{
 			Issuer: "https://issuer.example", Audience: "orders",
-			Keys:       jwt.Keys{{Algorithm: jwa.Ed25519, Public: key.Public()}},
+			Keys:       jwt.Keys{{Public: key.Public()}},
 			Algorithms: []jwa.Algorithm{jwa.Ed25519},
 			Now:        func() time.Time { return issued },
 		},

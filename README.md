@@ -78,7 +78,7 @@ func main() {
 
 	// The API uses its own trusted key and verification policy.
 	verifier := jwt.Verifier{
-		Keys:       jwt.Keys{{ID: keyID, Algorithm: jwa.Ed25519, Public: public}},
+		Keys:       jwt.Keys{{ID: keyID, Public: public}},
 		Algorithms: []jwa.Algorithm{jwa.Ed25519},
 		Issuer:     issuer,
 		Audience:   audience,
@@ -100,11 +100,19 @@ func main() {
 
 In a service, load the signing key once and reuse the verifier. Configure
 keys, algorithms, issuer and audience independently of incoming tokens.
+With one algorithm, the verifier allowlist is enough for fixed keys.
+When [migrating between algorithms](pkg/jwt/algorithm_example_test.go),
+also bind each key to its intended algorithm with `Key.Algorithm`.
+A key restriction can narrow the verifier allowlist. It cannot expand it.
+
 For a remote issuer, replace the fixed keys with
 [`&jwkhttp.Keys{URL: "https://issuer.example/jwks"}`](pkg/jwk/jwkhttp/example_test.go)
 using a trusted URL.
 
 ## Choosing a verification API
+
+See [rotating verification keys](docs/rotation.md) for public JWKS, internal
+snapshots, urgent withdrawal and client retry behavior.
 
 Choose one entry point per request. Each checks the signature and applies
 your verifier's policy. `jwt.Parse` alone leaves every claim untrusted.
@@ -130,7 +138,7 @@ Use separate verifiers for [OIDC ID tokens](pkg/jwt/oidc_example_test.go)
 and [JWT access tokens](pkg/jwt/lifetime_test.go). Each needs its own
 audience, type and application checks. Set `RequireAccessToken: true` and
 leave `Types` nil to enforce RFC 9068 for signed access tokens. Authorize
-scopes separately and use `VerifyBearer` for bearer requests. Sign explicit `at+jwt` payloads with
+[scopes separately](pkg/jwt/jwthttp/access_test.go) and use `VerifyBearer` for bearer requests. Sign explicit `at+jwt` payloads with
 `jws.New`. `jwt.New` requires `JWT`.
 
 For new Ed25519 deployments select `jwa.Ed25519` on both sides. The legacy
@@ -166,7 +174,31 @@ storage and rotation and supplies the access token's expiry.
 [Connect and gRPC examples](examples/interop) cover TLS, status codes and
 server stream expiry in a separate module.
 
+## Hardware keys
+
+Use `crypto.Signer` to sign JWTs and `crypto.Decrypter` to unwrap RSA
+content keys. The [hardware examples](examples/hardware) cover PKCS#11,
+AWS KMS and Google Cloud KMS in a separate module. Provider dependencies
+stay out of the root module.
+
+## CEL policy
+
+The optional [CEL extension](x/cel) compiles application policy into a
+typed claim check. It also provides audience, scope and algorithm helpers
+for existing CEL environments. Verification stays in Go.
+
+## Native verification
+
+The [experimental C ABI](x/cabi) supports bearer JWT verification with
+static or rotating keys, JWK public key export and thumbprints, binary
+JWS signing and verification, and single-recipient JWE. It builds
+separately with cgo on Linux, macOS and Windows.
+
 ## WebAssembly
+
+The [JavaScript example](examples/wasm) loads a Go verifier as an ES
+module and returns a verified subject or `null`. It includes an
+interoperability test with JWTs signed by Node.
 
 The root module builds for `js/wasm` and `wasip1/wasm` with Go 1.27.
 CI runs offline examples for JWA, JWK, JWS, JWE, JWT, DPoP and experimental
@@ -243,16 +275,20 @@ with `go vet -vettool`.
 
 ## Security defaults
 
+See the [application threat model](docs/threat-model.md) and the
+[sign-then-encrypt example](pkg/jwe/nested_test.go) for how these
+defaults fit into a service.
+
 - The algorithm comes from an allowlist, never from the token alone; `none` is never accepted and `jwt.New` will not mint it.
 - HMAC is off unless listed, so a public key cannot be replayed as a secret.
 - `iss`, `aud` and `exp` are required unless waived by name (`AnyIssuer`, `AnyAudience`, `AllowNoExpiry`); `typ` is checked.
 - `crit` is limited to what you list; `b64` is refused in JWTs.
 - Token size, key trials, RSA modulus size (8192 bits) and chain length are all bounded.
 - Encodings are canonical and strict: no padding, duplicate members or trailing data.
-- JWE failures return one error, so decryption is no oracle; RSA1_5, PBES2 and `zip` are not implemented.
+- JWE key and authentication failures return `jwe.ErrDecryption`. Syntax and policy errors can differ. RSA1_5, PBES2 and `zip` are unsupported.
 - Key sets are fetched only from URLs you configure (https, or loopback http), never from `jku` or `x5u`, with a 1 MiB cap, no https-to-http redirect, and a fetch that never blocks verifiers of cached keys.
 - JWK Sets that publish private or symmetric keys are refused.
-- JWE and JWS JSON serializations carry at most 16 recipients or signatures.
+- JSON parsing accepts up to 16 JWE recipients or 16 JWS signatures.
 - FIPS 140-only mode (`GODEBUG=fips140=only`) is not supported: JWE needs
   AES-GCM with a caller-chosen IV, which that mode refuses.
 
