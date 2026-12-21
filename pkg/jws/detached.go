@@ -3,7 +3,6 @@ package jws
 import (
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/picatz/jose/internal/base64url"
 	"github.com/picatz/jose/pkg/header"
@@ -54,49 +53,27 @@ func ParseDetached(input string, payload []byte) (*Signature, error) {
 		return nil, fail(ErrFormat, `invalid detached JWS: want "header..signature"`)
 	}
 
-	headerBytes, err := base64url.Decode(encodedHeader)
-	if err != nil {
-		return nil, fail(ErrFormat, "failed to decode header: %w", err)
-	}
-	// encoding/json would replace invalid UTF-8 with U+FFFD, exposing a
-	// header that differs from the signed bytes.
-	if !utf8.Valid(headerBytes) {
-		return nil, fail(ErrFormat, "header is not valid UTF-8")
-	}
-	h, err := parseHeaderStrict(headerBytes)
-	if err != nil {
-		return nil, fail(ErrFormat, "failed to parse header: %w", err)
-	}
-	unencoded, err := unencodedPayload(h)
+	t, err := parseCompactHeader(encodedHeader, nil)
 	if err != nil {
 		return nil, err
 	}
-	if !unencoded {
-		// An encoded payload rebuilds the attached form, so Parse applies
-		// every check it applies to any other compact JWS.
-		return Parse(encodedHeader + "." + base64url.Encode(payload) + "." + signature)
+	if err := t.decodeSignature(signature); err != nil {
+		return nil, err
 	}
-
-	if _, err := h.Algorithm(); err != nil {
-		return nil, fail(ErrAlgorithm, "missing or invalid algorithm parameter: %w", err)
+	t.Payload = slices.Clone(payload)
+	t.raw = input
+	if !t.unencoded {
+		// String returns the attached form. Encode directly into its storage.
+		var dst strings.Builder
+		dst.Grow(len(input) + base64url.EncodedLen(len(payload)))
+		dst.WriteString(encodedHeader)
+		dst.WriteByte('.')
+		base64url.Write(&dst, payload)
+		dst.WriteByte('.')
+		dst.WriteString(signature)
+		t.raw = dst.String()
 	}
-	if err := h.ValidateCriticalHeaders([]string{header.Base64URLEncodePayload}); err != nil {
-		return nil, fail(ErrFormat, "critical header validation failed: %w", err)
-	}
-	sig, err := base64url.Decode(signature)
-	if err != nil {
-		return nil, fail(ErrFormat, "failed to decode signature: %w", err)
-	}
-	if len(sig) == 0 {
-		return nil, fail(ErrFormat, "unencoded JWS has no signature")
-	}
-	return &Signature{
-		Header:        h,
-		Payload:       slices.Clone(payload),
-		Signature:     sig,
-		encodedHeader: encodedHeader,
-		unencoded:     true,
-	}, nil
+	return t, nil
 }
 
 // splitDetached splits "header..signature".
@@ -115,6 +92,9 @@ func (t *Signature) Detached() (string, error) {
 	compact, err := t.compact()
 	if err != nil {
 		return "", err
+	}
+	if t.unencoded {
+		return compact, nil
 	}
 	protected, rest, _ := strings.Cut(compact, ".")
 	_, signature, ok := strings.CutLast(rest, ".")

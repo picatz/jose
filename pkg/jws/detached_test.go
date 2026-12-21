@@ -190,3 +190,65 @@ func TestDetachedKeepsSignedHeader(t *testing.T) {
 	}
 	check("next")
 }
+
+func BenchmarkParseDetached(b *testing.B) {
+	for _, tc := range []struct {
+		name, input string
+	}{
+		{"encoded", strings.Replace(rfc7797Encoded, ".JC4wMg.", "..", 1)},
+		{"unencoded", rfc7797Unencoded},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			payload := make([]byte, 64<<10)
+			b.ReportAllocs()
+			b.SetBytes(int64(len(payload)))
+			for b.Loop() {
+				if _, err := jws.ParseDetached(tc.input, payload); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestDetachedSnapshot(t *testing.T) {
+	key := rfc7797HMACKey(t)
+	for _, tc := range []struct {
+		name, detached, compact string
+	}{
+		{"encoded", strings.Replace(rfc7797Encoded, ".JC4wMg.", "..", 1), rfc7797Encoded},
+		{"unencoded", rfc7797Unencoded, rfc7797Unencoded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := []byte(rfc7797Payload)
+			s, err := jws.ParseDetached(tc.detached, payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload[0] ^= 1
+			if err := s.Verify(key); err != nil {
+				t.Fatalf("changed caller buffer: %v", err)
+			}
+			s.Payload[0] ^= 1
+			if err := s.Verify(key); err == nil {
+				t.Fatal("verified edited payload")
+			}
+			s.Signature[0] ^= 1
+			if s.String() != tc.compact {
+				t.Fatal("lost original serialization")
+			}
+			if got, err := s.Detached(); err != nil || got != tc.detached {
+				t.Fatalf("Detached = %q, %v", got, err)
+			}
+			if _, err := s.Sign(key); err != nil {
+				t.Fatal(err)
+			}
+			if s.String() == tc.compact {
+				t.Fatal("re-signing retained old serialization")
+			}
+			if err := s.Verify(key); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
