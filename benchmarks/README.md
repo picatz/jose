@@ -22,7 +22,12 @@ parsing and size limits. Results describe this workload only. Record the Go
 version, CPU, commit and module versions with any published results.
 
 The interop tests exchange tokens between every pair of implementations and
-check compact direct A256GCM encryption in both directions with go-jose.
+check compact direct A256GCM and flattened A256KW/A256GCM encryption
+in both directions with go-jose, including external authenticated data
+in JSON. Go-jose can decrypt both recipients of our general JSON messages.
+In the reverse direction, go-jose v4.1.9 includes a top-level `encrypted_key`
+alongside `recipients`. Our parser rejects this mixed serialization.
+Use flattened JSON for single-recipient exchanges between these versions.
 
 ## Comparing two revisions
 
