@@ -16,6 +16,7 @@ import (
 
 type claims struct {
 	Subject string `json:"sub"`
+	Expiry  int64  `json:"exp"`
 }
 
 type identityKey struct{}
