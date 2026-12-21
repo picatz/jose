@@ -132,11 +132,8 @@ func (t *cachedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		if !httpauth.ChallengeError(field, "Bearer", "invalid_token") {
 			continue
 		}
-		t.cache.mu.Lock()
-		if t.cache.cached == used {
-			t.cache.cached = nil
-		}
-		t.cache.mu.Unlock()
+		// A late challenge applies only to the entry used by this request.
+		t.cache.cached.CompareAndSwap(used, nil)
 		break
 	}
 	return resp, nil
