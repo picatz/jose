@@ -174,3 +174,71 @@ func BenchmarkTokenCache(b *testing.B) {
 		}
 	})
 }
+
+// Use a single lookup to bind a call's deadline to its actual credential.
+// The token can be opaque. The provider supplies the expiry.
+func ExampleTokenCache_TokenWithExpiry() {
+	cache := &jwthttp.TokenCache{
+		RefreshBefore: 30 * time.Second,
+		Refresh: func(context.Context) (string, time.Time, error) {
+			return "opaque-token", time.Now().Add(5 * time.Minute), nil
+		},
+	}
+	ctx := context.Background()
+	token, expiry, err := cache.TokenWithExpiry(ctx)
+	if err != nil {
+		panic(err)
+	}
+	ctx, cancel := context.WithDeadline(ctx, expiry.Add(-10*time.Second))
+	defer cancel()
+	// Pass ctx and token together to the trusted service.
+	deadline, _ := ctx.Deadline()
+	fmt.Println(token != "", deadline.Before(expiry))
+	// Output: true true
+}
+
+func TestTokenWithExpiry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now()
+		calls := 0
+		offline := errors.New("offline")
+		cache := &jwthttp.TokenCache{
+			RefreshBefore: 10 * time.Second,
+			Refresh: func(context.Context) (string, time.Time, error) {
+				calls++
+				switch calls {
+				case 1:
+					return "first", now.Add(time.Minute), nil
+				case 2:
+					return "second", now.Add(2 * time.Minute), nil
+				default:
+					return "discard", now.Add(time.Hour), offline
+				}
+			},
+		}
+		if token, err := cache.Token(t.Context()); token != "first" || err != nil {
+			t.Fatal("initial refresh", err)
+		}
+		check := func(want string, expiry time.Time) {
+			t.Helper()
+			token, got, err := cache.TokenWithExpiry(t.Context())
+			if err != nil || token != want || !got.Equal(expiry) {
+				t.Errorf("matching token = %v, expiry = %v, err = %v", token == want, got, err)
+			}
+		}
+		check("first", now.Add(time.Minute))
+		time.Sleep(50 * time.Second)
+		for range 32 {
+			go check("second", now.Add(2*time.Minute))
+		}
+		synctest.Wait()
+		if calls != 2 {
+			t.Fatalf("refresh calls = %d", calls)
+		}
+		time.Sleep(time.Minute)
+		token, expiry, err := cache.TokenWithExpiry(t.Context())
+		if token != "" || !expiry.IsZero() || !errors.Is(err, offline) {
+			t.Fatalf("provider failure returned token = %v, expiry = %v, err = %v", token != "", expiry, err)
+		}
+	})
+}

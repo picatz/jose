@@ -44,11 +44,19 @@ type refresh struct {
 // without caller values or deadlines. Failures are shared with current
 // waiters only. No expired token is returned on failure.
 func (c *TokenCache) Token(ctx context.Context) (string, error) {
+	token, _, err := c.TokenWithExpiry(ctx)
+	return token, err
+}
+
+// TokenWithExpiry is like [TokenCache.Token] and also returns the provider's
+// expiry for that token. Use it to bound a long-lived call. The expiry is
+// unchanged by RefreshBefore. A server may reject a token earlier.
+func (c *TokenCache) TokenWithExpiry(ctx context.Context) (string, time.Time, error) {
 	f, err := c.lookup(ctx)
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
-	return f.token, nil
+	return f.token, f.expiry, nil
 }
 
 func (c *TokenCache) lookup(ctx context.Context) (*refresh, error) {
