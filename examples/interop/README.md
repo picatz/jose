@@ -45,19 +45,32 @@ API certificates over TLS.
 
 ## Native grpc-go servers
 
-For a TLS-protected unary service, register [unaryBearer](grpc.go) before
-interceptors that need the verified identity. The [test](grpc_test.go)
+Register the [bearer interceptors](grpc.go) before interceptors that need
+the verified identity. The [test](grpc_test.go)
 uses a real grpc-go server and per-call credentials over HTTP/2.
 
 ```go
 server := grpc.NewServer(
     grpc.Creds(serverTLS),
     grpc.ChainUnaryInterceptor(unaryBearer(verifier)),
+    grpc.ChainStreamInterceptor(streamBearer(verifier)),
 )
 ```
 
 Both adapters pass **all** Authorization values to
 `jwthttp.VerifyAuthorization`. A duplicate is refused even when one value
 would verify. Use `jwthttp.RequireBearer` for ordinary HTTP endpoints and
-a protocol-specific error writer for RPCs. These examples cover unary
-services only. A unary interceptor leaves streaming methods unprotected.
+a protocol-specific error writer for RPCs.
+
+The health service issues tokens with integer Unix expiry times.
+For server streams, the handler context ends at the earlier of the caller's
+deadline and the token's expiry. Watch that context while waiting for work.
+The wrapper checks expiry after receiving the request and before each
+response. A context wrapper cannot interrupt transport I/O already in
+progress. Set client deadlines and server connection limits as well.
+
+Open a new stream with fresh per-RPC credentials to continue after expiry.
+Resume from an application checkpoint if the operation supports it.
+Checks run once per stream, so bound the token lifetime to limit how long
+a revoked identity can remain active. This example disables client and
+bidirectional streaming.

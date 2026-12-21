@@ -5,8 +5,11 @@ import (
 	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
+	"io"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/picatz/jose/pkg/jwt"
 	"google.golang.org/grpc"
@@ -29,7 +32,15 @@ func (healthService) Check(ctx context.Context, _ *pb.HealthCheckRequest) (*pb.H
 	return &pb.HealthCheckResponse{Status: pb.HealthCheckResponse_SERVING}, nil
 }
 
-func TestUnaryBearer(t *testing.T) {
+func (h healthService) Watch(req *pb.HealthCheckRequest, stream pb.Health_WatchServer) error {
+	resp, err := h.Check(stream.Context(), req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(resp)
+}
+
+func TestRPCBearer(t *testing.T) {
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +52,7 @@ func TestUnaryBearer(t *testing.T) {
 		}
 		return nil
 	})
-	server := grpc.NewServer(grpc.ChainUnaryInterceptor(unaryBearer(v)))
+	server := grpc.NewServer(grpc.ChainUnaryInterceptor(unaryBearer(v)), grpc.ChainStreamInterceptor(streamBearer(v)))
 	defer server.Stop()
 	pb.RegisterHealthServer(server, healthService{})
 	ts := httptest.NewUnstartedServer(server)
@@ -81,6 +92,71 @@ func TestUnaryBearer(t *testing.T) {
 			if status.Code(err) != tc.want || err == nil && resp.Status != pb.HealthCheckResponse_SERVING {
 				t.Fatalf("Check: %v %v, want %v", resp, err, tc.want)
 			}
+			stream, err := client.Watch(ctx, &pb.HealthCheckRequest{}, opts...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err = stream.Recv()
+			if status.Code(err) != tc.want || err == nil && resp.Status != pb.HealthCheckResponse_SERVING {
+				t.Fatalf("Watch: %v %v, want %v", resp, err, tc.want)
+			}
+			if err == nil {
+				if _, err := stream.Recv(); err != io.EOF {
+					t.Fatalf("end of Watch: %v", err)
+				}
+			}
 		})
 	}
+}
+
+type testStream struct {
+	grpc.ServerStream
+	ctx  context.Context
+	sent int
+}
+
+func (s *testStream) Context() context.Context { return s.ctx }
+func (s *testStream) SendMsg(any) error        { s.sent++; return nil }
+func (s *testStream) RecvMsg(any) error        { return nil }
+
+func TestStreamExpiry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pub, key, err := ed25519.GenerateKey(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, err := issue(key, "operator").Token(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs("authorization", "Bearer "+token))
+		stream := &testStream{ctx: ctx}
+		auth := streamBearer(verifier(pub))
+		info := &grpc.StreamServerInfo{IsServerStream: true}
+		err = auth(nil, stream, info, func(_ any, s grpc.ServerStream) error {
+			if err := s.SendMsg(nil); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Hour)
+			<-s.Context().Done()
+			for _, err := range []error{s.SendMsg(nil), s.RecvMsg(nil)} {
+				if status.Code(err) != codes.Unauthenticated {
+					t.Fatalf("at expiry: %v", err)
+				}
+			}
+			return s.Context().Err()
+		})
+		if status.Code(err) != codes.Unauthenticated || stream.sent != 1 {
+			t.Fatalf("sent %d, err %v", stream.sent, err)
+		}
+		// The verifier still allows clock skew at admission.
+		reject := func(_ any, _ grpc.ServerStream) error { t.Fatal("dispatched rejected call"); return nil }
+		if err := auth(nil, stream, info, reject); status.Code(err) != codes.Unauthenticated {
+			t.Fatal(err)
+		}
+		info.IsClientStream = true
+		if err := auth(nil, stream, info, reject); status.Code(err) != codes.Unimplemented {
+			t.Fatal(err)
+		}
+	})
 }
