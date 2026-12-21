@@ -135,11 +135,27 @@ func policy(pass *analysis.Pass, lit *ast.CompositeLit) {
 			}
 		}
 	}
+	enabled := func(name string) bool {
+		flag := pass.TypesInfo.Types[fields[name]].Value
+		return flag != nil && flag.Kind() == constant.Bool && constant.BoolVal(flag)
+	}
+	if enabled("RequireAccessToken") {
+		for _, name := range []string{"AnyIssuer", "AnyAudience", "AllowNoExpiry"} {
+			if enabled(name) {
+				pass.ReportRangef(fields[name], "%s conflicts with RequireAccessToken", name)
+			}
+		}
+		if expr := fields["Types"]; expr != nil {
+			if _, literal := ast.Unparen(expr).(*ast.CompositeLit); literal {
+				pass.ReportRangef(expr, "RequireAccessToken requires nil Types")
+			}
+		}
+		return
+	}
 	for _, field := range []string{"Issuer", "Audience"} {
 		skip := fields["Any"+field]
-		flag := pass.TypesInfo.Types[skip].Value
 		value := pass.TypesInfo.Types[fields[field]].Value
-		if flag == nil || flag.Kind() != constant.Bool || !constant.BoolVal(flag) {
+		if !enabled("Any" + field) {
 			continue
 		}
 		if value != nil && value.Kind() == constant.String && constant.StringVal(value) != "" {

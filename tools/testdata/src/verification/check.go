@@ -87,3 +87,25 @@ func parsed(raw string, v *V) {
 		}
 	}
 }
+
+func profile(dynamic bool, types []string) {
+	const enabled = true
+	type Access = tok.Verifier
+	_ = Access{RequireAccessToken: enabled, AnyIssuer: true}   // want "AnyIssuer conflicts"
+	_ = Access{RequireAccessToken: true, AnyAudience: enabled} // want "AnyAudience conflicts"
+	_ = Access{RequireAccessToken: true, AllowNoExpiry: true}  // want "AllowNoExpiry conflicts"
+	_ = Access{RequireAccessToken: true, Types: []string{}}    // want "requires nil Types"
+	_ = &Access{
+		RequireAccessToken: true,
+		Issuer:             "issuer",
+		AnyIssuer:          true, // want "AnyIssuer conflicts"
+		Audience:           "api",
+		AnyAudience:        true,                 // want "AnyAudience conflicts"
+		Types:              ([]string{"at+jwt"}), // want "requires nil Types"
+	}
+	_ = Access{RequireAccessToken: true, Types: []string(nil), AllowNoExpiry: false}
+	_ = Access{RequireAccessToken: false, Types: []string{"JWT"}}
+	_ = Access{RequireAccessToken: true, Types: nil}
+	_ = Access{RequireAccessToken: true, Types: types, AnyIssuer: dynamic}
+	_ = Access{RequireAccessToken: dynamic, AnyIssuer: true}
+}

@@ -24,6 +24,8 @@ var names = map[string]map[string]string{
 	prefix + "jwt.ClaimsSet": {
 		"iss": "Issuer", "sub": "Subject", "aud": "Audience", "exp": "ExpirationTime",
 		"nbf": "NotBefore", "iat": "IssuedAt", "jti": "ID",
+		"scope": "Scope", "client_id": "ClientID", "cnf": "Confirmation",
+		"act": "Actor", "may_act": "MayAct",
 	},
 	prefix + "jwk.Key": {
 		"kty": "KeyType", "use": "PublicKeyUse", "key_ops": "KeyOperations", "alg": "Algorithm", "kid": "KeyID",
