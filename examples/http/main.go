@@ -1,11 +1,18 @@
+// Command http demonstrates a typed bearer handler and a dedicated HTTPS client.
+// Run it with go run ./examples/http. All traffic stays on loopback.
 package main
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"os"
 	"time"
 
 	"github.com/picatz/jose/pkg/header"
@@ -14,78 +21,82 @@ import (
 	"github.com/picatz/jose/pkg/jwt/jwthttp"
 )
 
+const (
+	issuer   = "https://issuer.example"
+	audience = "https://api.example"
+)
+
+type claims struct {
+	Subject string `json:"sub"`
+	Name    string `json:"name"`
+}
+
+func welcome(public *ecdsa.PublicKey) http.Handler {
+	v := jwt.TypedVerifier[claims]{
+		Verifier: &jwt.Verifier{
+			Keys:        jwt.Keys{{Public: public, Algorithm: jwa.ES256}},
+			Algorithms:  []jwa.Algorithm{jwa.ES256},
+			Types:       []string{"JWT"},
+			Issuer:      issuer,
+			Audience:    audience,
+			MaxLifetime: 5 * time.Minute,
+		},
+		Checks: []jwt.ClaimCheck[claims]{func(_ context.Context, c claims) error {
+			if c.Subject == "" || c.Name == "" {
+				return errors.New("missing identity")
+			}
+			return nil
+		}},
+	}
+	return jwthttp.RequireBearer(v, func(w http.ResponseWriter, r *http.Request, c claims) {
+		// Only the account owner may see this greeting.
+		if c.Subject != r.PathValue("user") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprintf(w, "Welcome back, %s!\n", c.Name)
+	})
+}
+
 func main() {
-	// Create a public/private key pair (ECDSA)
+	// Only the demo issuer has the private key.
 	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		panic(err)
 	}
-
-	// Create a JWT token, sign it with the private key.
-	token, err := jwt.New(
-		header.Parameters{
-			header.Type:      jwt.Type,
-			header.Algorithm: jwa.ES256,
-		},
-		jwt.ClaimsSet{
-			jwt.Issuer:         "https://issuer.example",
-			jwt.Audience:       "https://api.example",
-			jwt.ExpirationTime: time.Now().Add(time.Hour),
-			"sub":              "1234567890",
-			"name":             "John Doe",
-		},
-		private,
-	)
+	now := time.Now()
+	token, err := jwt.New(header.Parameters{header.Algorithm: jwa.ES256}, jwt.ClaimsSet{
+		jwt.Issuer: issuer, jwt.Audience: audience, jwt.Subject: "alice",
+		jwt.IssuedAt: now, jwt.ExpirationTime: now.Add(5 * time.Minute), "name": "Alice",
+	}, private)
 	if err != nil {
 		panic(err)
 	}
 
-	fmt.Printf("Starting Example Server\n")
-	verifier := &jwt.Verifier{
-		Keys:     jwt.Keys{{Public: &private.PublicKey}},
-		Issuer:   "https://issuer.example",
-		Audience: "https://api.example",
-	}
-
 	mux := http.NewServeMux()
+	mux.Handle("GET /users/{user}", welcome(&private.PublicKey))
+	server := httptest.NewTLSServer(mux)
+	defer server.Close()
 
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		bearerToken, err := jwthttp.BearerToken(r)
-		if err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-
-		verified, err := verifier.Verify(r.Context(), bearerToken)
-		if err != nil {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-
-		sub, ok := verified.Claims[jwt.Subject]
-		if !ok {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-
-		if sub != "1234567890" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-
-		name, ok := verified.Claims["name"]
-		if !ok {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-
-		fmt.Fprintf(w, "Welcome back, %v!", name)
-	})
-
-	fmt.Printf("Listening on http://127.0.0.1:8080\n")
-
-	// Print out the curl command to test the server
-	fmt.Printf("\nTry running in another terminal:\ncurl http://127.0.0.1:8080 -H 'Authorization: Bearer %s' -v\n\n", token)
-
-	panic(http.ListenAndServe("127.0.0.1:8080", mux))
+	// Trust the test certificate and send the token only to this host.
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &jwthttp.Transport{
+			Host:  server.Listener.Addr().String(),
+			Base:  server.Client().Transport,
+			Token: func(context.Context) (string, error) { return token.String(), nil },
+		},
+	}
+	resp, err := client.Get(server.URL + "/users/alice")
+	if err != nil {
+		panic(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		panic(resp.Status)
+	}
+	if _, err := io.Copy(os.Stdout, resp.Body); err != nil {
+		panic(err)
+	}
 }

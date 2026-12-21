@@ -98,68 +98,71 @@ func main() {
 }
 ```
 
-The demo generates a fresh key on each run. In a service, load the issuer's
-signing key once and reuse the verifier. Set its issuer, audience, algorithms
-and key source from trusted configuration. Check application requirements
-such as a nonempty subject after verification.
+In a service, load the signing key once and reuse the verifier. Configure
+keys, algorithms, issuer and audience independently of incoming tokens.
+For a remote issuer, replace the fixed keys with
+[`&jwkhttp.Keys{URL: "https://issuer.example/jwks"}`](pkg/jwk/jwkhttp/example_test.go)
+using a trusted URL.
 
-For optional claims, use `errors.Is(err, jwt.ErrClaimNotFound)` to handle
-an absent value. A JSON null or a value of the wrong type matches
-`jwt.ErrClaims`. To read all audiences after verification, use
-`verified.Claims.Audiences()`. It handles both the string and array forms
-of `aud`. Keep `Verifier.Audience` set to check that the token is for you.
+## Choosing a verification API
 
-For a remote issuer, set `Keys` to
-`&jwkhttp.Keys{URL: "https://issuer.example/jwks"}` from
-[`pkg/jwk/jwkhttp`](pkg/jwk/jwkhttp/example_test.go). Keep the algorithm
-allowlist and use a configured URL. See the [HTTP example](examples/http)
-for request handling.
+Choose one entry point per request. Each checks the signature and applies
+your verifier's policy. `jwt.Parse` alone leaves every claim untrusted.
 
-For new Ed25519 deployments, select `jwa.Ed25519` explicitly on both sides.
-Existing `jwa.EdDSA` tokens, `jwa.ForKey` and the default verifier lists retain
-their previous behavior. The names are distinct on the wire. During migration,
-bind each key to its intended identifier with the JWK `alg` or `jwt.Key.Algorithm`.
+| Application need | Entry point | Result |
+| --- | --- | --- |
+| Read a few claims | [`verifier.Verify(ctx, raw)`](pkg/readme_test.go) | A token with a claims map. Use [`jwt.Get[T]`](pkg/jwt/claims_test.go) without decoding again. |
+| Decode an application struct | [`jwt.VerifyAs[T](ctx, &verifier, raw)`](pkg/jwt/typed_test.go) | A value of type `T` decoded from the signed JSON. |
+| Share required checks | [`jwt.TypedVerifier[T].Verify`](pkg/jwt/checks_test.go) | A value of type `T` only after all checks pass. |
+| Protect an HTTP endpoint | [`jwthttp.RequireBearer`](pkg/jwt/jwthttp/handler_test.go) | An HTTP handler that passes verified claims to your code. |
 
-For [typed application claims](pkg/jwt/typed_test.go), use
-`jwt.VerifyAs[Claims](ctx, &verifier, raw)` with explicit JSON tags.
-Check required fields and authorization rules after verification. Use
-`jwt.AudienceList` for an `aud` field that can hold one or several audiences.
-For reusable requirements, [compose checks](pkg/jwt/checks_test.go) with
-`jwt.TypedVerifier[Claims]`. A failed check returns no claims.
+**Map claims.** For optional claims, check `errors.Is(err, jwt.ErrClaimNotFound)`.
+A null or mistyped value matches `jwt.ErrClaims`. Use `verified.Claims.Audiences()`
+for either form of `aud`.
 
-For short-lived credentials, set `Verifier.MaxLifetime` to bound the
-signed interval from issuance to expiry. Clock skew still applies when
-checking the current time. Use separate verifiers for [OIDC ID tokens](pkg/jwt/oidc_example_test.go)
-and [JWT access tokens](pkg/jwt/lifetime_test.go), each with its own
-audience, type and application checks.
-Use `jws.New` to sign an explicit `at+jwt` payload. `jwt.New` requires `JWT`.
+**Struct claims.** Use explicit JSON tags. Missing fields retain their zero
+values, so check required fields. Use `jwt.AudienceList` for `aud`. In both
+cases, keep `Verifier.Audience` set to enforce membership.
 
-For HTTP servers, [`jwthttp.RequireBearer`](pkg/jwt/jwthttp/handler_test.go)
-passes verified claims directly to a handler. It rejects tokens carrying `cnf`.
-Check resource permissions in the handler.
-When a required service is down, [wrap `jwt.ErrCheckUnavailable`](pkg/jwt/checks_test.go)
-to fail closed with HTTP 503 without asking clients to refresh valid credentials.
+**Token policy.** Set `Verifier.MaxLifetime` to bound the signed interval
+from issuance to expiry. Clock skew still applies to the current time.
+Use separate verifiers for [OIDC ID tokens](pkg/jwt/oidc_example_test.go)
+and [JWT access tokens](pkg/jwt/lifetime_test.go). Each needs its own
+audience, type and application checks. Sign explicit `at+jwt` payloads with
+`jws.New`. `jwt.New` requires `JWT`.
 
-On the client, [`jwthttp.Transport`](pkg/jwt/jwthttp/transport_test.go) calls
-your access token source only for an exact HTTPS host, including its port.
-Use a dedicated client for that service and a separate one for token refresh.
-A 401 is returned to the caller without replaying the request.
-If your provider does not cache access tokens, use a separate
-[`jwthttp.TokenCache`](pkg/jwt/jwthttp/cache_test.go) per identity, audience
-and scope. Supply the expiry from the trusted token response. The refresh
-callback owns any refresh token storage and rotation.
-For long-running calls, [`cache.TokenWithExpiry(ctx)`](pkg/jwt/jwthttp/cache_test.go)
-returns the credential and its expiry together. Set `RefreshBefore` to
-reserve time for reconnecting before expiry.
-Use [`cache.Transport(host, base)`](pkg/jwt/jwthttp/renew_test.go) to drop
-a rejected token on a 401 Bearer `invalid_token` challenge. The next request
-refreshes it. A generic 401 or a 403 leaves the cache alone.
+For new Ed25519 deployments select `jwa.Ed25519` on both sides. The legacy
+`jwa.EdDSA` identifier remains distinct. During migration, bind each key
+to its intended identifier with the JWK `alg` or `jwt.Key.Algorithm`.
 
-See the [protocol examples](examples/interop) for Connect and gRPC clients,
-[grpc-go interceptors](examples/interop/grpc.go), and RPC error
-handling over TLS. Pass all Authorization values to
-[`jwthttp.VerifyAuthorization`](pkg/jwt/jwthttp/handler_test.go). The examples use
-a separate module so applications can choose their own dependencies.
+## HTTP and RPC
+
+Run `go run ./examples/http` for a [local HTTPS round trip](examples/http)
+with a typed bearer handler and a dedicated client.
+
+**Servers.** `jwthttp.RequireBearer` rejects tokens carrying
+`cnf`. Check resource permissions in the handler. When a required service
+is down, [wrap `jwt.ErrCheckUnavailable`](pkg/jwt/checks_test.go) to return
+HTTP 503 without prompting a refresh.
+
+**Clients.** [`jwthttp.Transport`](pkg/jwt/jwthttp/transport_test.go) sends
+credentials only to the configured HTTPS host and port. Use a separate
+client for refresh. Requests are never replayed on a 401.
+
+If the provider has no cache, use one [`jwthttp.TokenCache`](pkg/jwt/jwthttp/cache_test.go)
+per identity, audience and scope. The refresh callback owns refresh token
+storage and rotation and supplies the access token's expiry.
+
+- [`cache.Transport(host, base)`](pkg/jwt/jwthttp/renew_test.go) evicts the
+  rejected entry on a 401 Bearer `invalid_token` challenge. The next request
+  refreshes it. A generic 401 or a 403 leaves the entry alone.
+- [`cache.TokenWithExpiry(ctx)`](pkg/jwt/jwthttp/cache_test.go) returns the
+  credential and expiry together. Set `RefreshBefore` to reserve time to reconnect.
+
+**RPCs.** Pass all Authorization values to
+[`jwthttp.VerifyAuthorization`](pkg/jwt/jwthttp/handler_test.go). The
+[Connect and gRPC examples](examples/interop) cover TLS, status codes and
+server stream expiry in a separate module.
 
 ## WebAssembly
 

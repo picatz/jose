@@ -48,15 +48,20 @@
 //
 // # Reading verified claims
 //
-// [VerifyAs] verifies a token and decodes its signed JSON into an
-// application type. Use [AudienceList] for a field that accepts both
-// audience representations. Check required application claims explicitly.
+// Choose one verification path for each token.
 //
-// [Get] reads a claim as a specific Go type without conversion. Use
-// [errors.Is] with [ErrClaimNotFound] to handle an absent optional claim.
-// A present but mistyped value wraps [ErrClaims]. [ClaimsSet.Audiences]
-// reads either form of the audience claim. A verified "jti", if present,
-// is a string. Numbers outside the float64 range cause [ErrClaims].
+//   - For individual claims, call [Verifier.Verify] and read the resulting
+//     map with [Get]. Use [errors.Is] with [ErrClaimNotFound] for an absent
+//     claim and [ErrClaims] for a null or mistyped value.
+//   - For a struct, use [VerifyAs] with explicit JSON tags. Check required
+//     fields, since missing fields retain their zero values.
+//   - For reusable application checks, use [TypedVerifier]. Its
+//     [TypedVerifier.VerifyBearer] method also rejects sender-constrained
+//     tokens carrying a "cnf" claim.
+//
+// [ClaimsSet.Audiences] and [AudienceList] handle both audience forms.
+// Set [Verifier.Audience] to enforce membership. A verified "jti", if
+// present, is a string. Numbers outside the float64 range cause [ErrClaims].
 //
 // # Confirmation
 //
