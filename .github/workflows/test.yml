@@ -87,6 +87,13 @@ jobs:
           make race
           make sanitize
           make clients
+      - name: Test optional CEL extension
+        if: matrix.go == 'stable'
+        working-directory: x/cel
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          go test -race ./...
       - name: Test optional JOSE analyzers
         if: matrix.go == 'stable'
         working-directory: tools
