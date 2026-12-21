@@ -175,6 +175,7 @@ jobs:
           fuzz pkg/jws FuzzParseJSON
           fuzz pkg/jws FuzzMLDSACompact
           fuzz pkg/jwe FuzzCompactRoundTrip
+          fuzz pkg/jwe FuzzJSONRoundTrip
           fuzz pkg/jwk FuzzParseSet
           fuzz pkg/dpop FuzzReplayCache
           fuzz pkg/dpop FuzzVerify

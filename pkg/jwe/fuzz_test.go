@@ -227,3 +227,55 @@ func FuzzCompactRoundTrip(f *testing.F) {
 		}
 	})
 }
+
+// FuzzJSONRoundTrip checks external data across both JSON serializations.
+// An absent member and a present, empty member authenticate different inputs.
+func FuzzJSONRoundTrip(f *testing.F) {
+	f.Add([]byte("orders"), []byte("tenant/42"), true)
+	f.Add([]byte{}, []byte{}, false)
+	f.Add([]byte{0xff}, []byte{}, true)
+	key := bytes.Repeat([]byte{1}, 32)
+	d := jwe.Decrypter{
+		Key: key, Algorithms: []jwa.Algorithm{jwa.A256KW},
+		Encryptions: []jwa.ContentEncryption{jwa.A256GCM},
+	}
+	f.Fuzz(func(t *testing.T, plaintext, data []byte, present bool) {
+		if len(plaintext)+len(data) > 32<<10 {
+			t.Skip()
+		}
+		var aad []byte
+		if present {
+			aad = append([]byte{}, data...)
+		}
+		h := header.Parameters{header.Algorithm: jwa.A256KW, header.EncryptionAlgorithm: jwa.A256GCM}
+		message, err := jwe.EncryptJSON(h, nil, plaintext, aad, jwe.RecipientKey{Key: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var other []byte
+		if !present {
+			other = []byte{}
+		} else if len(aad) > 0 {
+			other = bytes.Clone(aad)
+			other[0] ^= 1
+		}
+		for _, encode := range []func() ([]byte, error){message.General, message.Flattened} {
+			wire, err := encode()
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := jwe.ParseJSON(wire)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, i, err := d.DecryptJSONWithAAD(parsed, aad)
+			if err != nil || i != 0 || !bytes.Equal(got, plaintext) {
+				t.Fatalf("round trip: recipient %d, error %v, equal %t", i, err, bytes.Equal(got, plaintext))
+			}
+			got, i, err = d.DecryptJSONWithAAD(parsed, other)
+			if !errors.Is(err, jwe.ErrDecryption) || i != -1 || got != nil {
+				t.Fatalf("mismatched AAD: recipient %d, error %v, plaintext returned %t", i, err, got != nil)
+			}
+		}
+	})
+}
