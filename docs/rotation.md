@@ -17,6 +17,13 @@ Refresh is demand-driven. Each process shares its own fetches. Stagger
 startup and periodic warmups across replicas, or use a trusted distribution
 service with a bounded cache lifetime.
 
+The [periodic warmup example](../pkg/jwk/jwkhttp/periodic_test.go) checks
+an idle issuer every 60–75 seconds with a five-minute TTL. A check before
+expiry uses the cache. The next check after expiry can refresh it even
+without traffic. Requests can still trigger a fetch first. Monitor
+`LastError` even when the lookup succeeds with stale keys. Cancel the
+loop at shutdown. Reserve `Invalidate` for explicit withdrawal.
+
 1. Publish the new public key alongside the old one under a fresh ID.
 2. Allow for upstream cache lifetimes and verifier refresh intervals.
    Confirm distribution before signing with the new key. Unknown IDs
