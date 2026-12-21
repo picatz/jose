@@ -459,6 +459,9 @@ func TestIndexedRotation(t *testing.T) {
 	server.set("", http.StatusServiceUnavailable)
 	clock.advance(DefaultTTL)
 	lookup("new", "new")
+	if got, err := k.Keys(t.Context(), "absent"); len(got) != 0 || !errors.Is(err, ErrFetch) {
+		t.Fatalf("indexed miss during outage: %v, %v", got, err)
+	}
 	server.setKeys(t, "single")
 	k.Invalidate()
 	lookup("new")

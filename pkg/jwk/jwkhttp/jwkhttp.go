@@ -251,7 +251,10 @@ func clamp(d, def, lo, hi time.Duration) time.Duration {
 // kid (or all keys when kid is empty), fetching or refreshing the set as
 // described on [Keys]. A caller can cancel its wait without canceling the
 // shared fetch. [ErrStale] reports an expired set outside the stale window.
-// The error also wraps the last refresh failure, if any.
+// The error also wraps the last refresh failure, if any. After a failed
+// refresh, a named key with no cached candidates returns the refresh
+// error until the next successful fetch. Cached matches remain usable
+// within the configured stale window.
 func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
 	ttl := clamp(k.TTL, DefaultTTL, MinTTL, MaxTTL)
 	interval := clamp(k.RefetchInterval, DefaultRefetchInterval, MinRefetchInterval, MaxRefetchInterval)
@@ -335,13 +338,17 @@ func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
 			return nil, fmt.Errorf("%w: %w", ErrStale, lastErr)
 		}
 		if byID != nil && kid != "" {
-			i, ok := byID[kid]
-			if !ok {
-				return nil, nil
+			if i, ok := byID[kid]; ok {
+				return []jwt.Key{keys[i]}, nil
 			}
-			return []jwt.Key{keys[i]}, nil
+			return nil, lastErr
 		}
-		return keys.Keys(ctx, kid)
+		matches, err := keys.Keys(ctx, kid)
+		if err == nil && kid != "" && len(matches) == 0 {
+			// A failed refresh cannot confirm a key's absence.
+			return nil, lastErr
+		}
+		return matches, err
 	}
 }
 
