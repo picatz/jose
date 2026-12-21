@@ -10,6 +10,9 @@ control. Configure the same policy in every replica.
 Share a [jwkhttp.Keys](../pkg/jwk/jwkhttp/example_test.go) across requests.
 Call `source.Keys(ctx, "")` to warm it before accepting traffic. Check
 `source.Status()` for refresh failures and time since the last success.
+Direct responses with an ETag support conditional refresh. A 304 must
+repeat the stored ETag. Invalidation clears it, and redirects never
+forward it. The configured TTL still determines when to refresh.
 Refresh is demand-driven. Each process shares its own fetches. Stagger
 startup and periodic warmups across replicas, or use a trusted distribution
 service with a bounded cache lifetime.
