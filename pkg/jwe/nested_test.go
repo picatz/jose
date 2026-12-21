@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -63,10 +64,8 @@ func nestedSubject(ctx context.Context, wire string, recipient *ecdh.PrivateKey,
 	if err != nil || outer.Header[header.ContentType] != "JWT" {
 		return "", invalid
 	}
-	for _, name := range []string{jwt.Issuer, jwt.Subject, jwt.Audience} {
-		if outer.Header.Has(name) {
-			return "", invalid
-		}
+	if slices.ContainsFunc([]string{jwt.Issuer, jwt.Subject, jwt.Audience}, outer.Header.Has) {
+		return "", invalid
 	}
 	v := jwt.Verifier{
 		Issuer: "https://issuer.example", Audience: "orders", Types: []string{"JWT"},
@@ -96,24 +95,36 @@ func TestNestedSubject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signed, err := jwt.New(header.Parameters{header.Algorithm: jwa.Ed25519}, jwt.ClaimsSet{
-		jwt.Issuer: "https://issuer.example", jwt.Audience: "orders", jwt.Subject: "alice",
-		jwt.ExpirationTime: time.Now().Add(time.Minute),
-	}, key)
-	if err != nil {
-		t.Fatal(err)
+	sign := func(h header.Parameters, claims jwt.ClaimsSet) string {
+		t.Helper()
+		h[header.Algorithm] = jwa.Ed25519
+		claims[jwt.Issuer] = "https://issuer.example"
+		claims[jwt.Audience] = "orders"
+		claims[jwt.ExpirationTime] = time.Now().Add(time.Minute)
+		token, err := jwt.New(h, claims, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token.String()
 	}
+	signed := sign(header.Parameters{}, jwt.ClaimsSet{jwt.Subject: "alice"})
+	empty := sign(header.Parameters{}, jwt.ClaimsSet{jwt.Subject: ""})
+	missing := sign(header.Parameters{}, jwt.ClaimsSet{})
+	nested := sign(header.Parameters{header.ContentType: "JWT"}, jwt.ClaimsSet{jwt.Subject: "alice"})
 	for _, tc := range []struct {
 		name    string
 		h       header.Parameters
 		payload string
 		trusted ed25519.PublicKey
 	}{
-		{"missing type", header.Parameters{}, signed.String(), issuer},
-		{"wrong type", header.Parameters{header.ContentType: "text/plain"}, signed.String(), issuer},
-		{"replicated claim", header.Parameters{header.ContentType: "JWT", jwt.Subject: "alice"}, signed.String(), issuer},
+		{"missing type", header.Parameters{}, signed, issuer},
+		{"wrong type", header.Parameters{header.ContentType: "text/plain"}, signed, issuer},
+		{"replicated claim", header.Parameters{header.ContentType: "JWT", jwt.Subject: "alice"}, signed, issuer},
+		{"missing subject", header.Parameters{header.ContentType: "JWT"}, missing, issuer},
+		{"empty subject", header.Parameters{header.ContentType: "JWT"}, empty, issuer},
+		{"inner content type", header.Parameters{header.ContentType: "JWT"}, nested, issuer},
 		{"unsigned", header.Parameters{header.ContentType: "JWT"}, `{"sub":"alice"}`, issuer},
-		{"other issuer key", header.Parameters{header.ContentType: "JWT"}, signed.String(), other},
+		{"other issuer key", header.Parameters{header.ContentType: "JWT"}, signed, other},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.h[header.Algorithm] = jwa.ECDHES
