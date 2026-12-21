@@ -3,6 +3,8 @@
 package jose_test
 
 import (
+	"bytes"
+	"context"
 	"crypto"
 	"crypto/ed25519"
 	"crypto/mldsa"
@@ -10,6 +12,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"os/exec"
 	"strings"
 	"testing"
@@ -58,35 +61,71 @@ func exchange(t *testing.T, key crypto.Signer, alg jwa.Algorithm, runtime, scrip
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), runtime, script)
-	cmd.Stdin = strings.NewReader(base64.StdEncoding.EncodeToString(der) + "\n" + signed.String() + "\n")
-	out, err := cmd.Output()
+	run := func(compact string) ([]byte, error) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, runtime, script)
+		cmd.Stdin = strings.NewReader(base64.StdEncoding.EncodeToString(der) + "\n" + compact + "\n")
+		return cmd.Output()
+	}
+
+	compact := signed.String()
+	out, err := run(compact)
 	if err != nil {
-		if e, ok := err.(*exec.ExitError); ok {
+		if e, ok := errors.AsType[*exec.ExitError](err); ok {
 			t.Log(string(e.Stderr))
 		}
 		t.Fatal(err)
 	}
 	spki, raw, ok := strings.Cut(strings.ReplaceAll(strings.TrimSpace(string(out)), "\r\n", "\n"), "\n")
-	if !ok || spki == base64.StdEncoding.EncodeToString(der) {
+	if !ok || strings.ContainsAny(raw, "\r\n") {
 		t.Fatal("expected a fresh peer key and compact token")
 	}
 	data, err := base64.StdEncoding.DecodeString(spki)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if bytes.Equal(data, der) {
+		t.Fatal("peer returned the original key")
+	}
 	pub, err := x509.ParsePKIXPublicKey(data)
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := jwt.Verifier{Issuer: "issuer", Audience: "orders", RequireAccessToken: true,
-		Algorithms: []jwa.Algorithm{alg}, Keys: jwt.Keys{{Public: pub, Algorithm: alg}},
-		Now: func() time.Time { return time.Unix(1800000030, 0) }}
+	v := jwt.Verifier{
+		Issuer:             "issuer",
+		Audience:           "orders",
+		RequireAccessToken: true,
+		Algorithms:         []jwa.Algorithm{alg},
+		Keys:               jwt.Keys{{Public: pub}},
+		Now:                func() time.Time { return time.Unix(1800000030, 0) },
+	}
 	got, err := v.Verify(t.Context(), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got.Header[header.Type] != "application/at+jwt" {
+		t.Fatal("expected full access token media type")
+	}
+	parts := strings.Split(raw, ".")
+	if len(parts) != 3 || parts[1] != base64.RawURLEncoding.EncodeToString([]byte(payload)) {
+		t.Fatal("peer changed the signed claims")
+	}
 	if got.Claims[jwt.Subject] != "alice" || got.Claims[jwt.Scope] != "orders:read" {
 		t.Fatal("unexpected claims")
+	}
+	v.Keys = jwt.Keys{{Public: key.Public()}}
+	if _, err := v.Verify(t.Context(), raw); !errors.Is(err, jwt.ErrSignature) {
+		t.Fatalf("original key: got %v, want ErrSignature", err)
+	}
+
+	// Only an explicit signature rejection counts. A broken runtime,
+	// timeout or peer that signs without verifying must fail this test.
+	sig := bytes.Clone(signed.Signature)
+	sig[len(sig)-1] ^= 1
+	bad := compact[:strings.LastIndexByte(compact, '.')+1] + base64.RawURLEncoding.EncodeToString(sig)
+	out, err = run(bad)
+	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 3 || len(out) != 0 {
+		t.Fatalf("expected signature rejection (exit 3, no output), got %v and %d bytes", err, len(out))
 	}
 }

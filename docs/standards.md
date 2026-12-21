@@ -65,6 +65,10 @@ repository root. Select a single runtime with, for example,
 Each [peer](../pkg/testdata/peers) verifies a compact signature, generates
 a fresh key and signs the same claims with the full media type. Go checks
 the returned JWT against the signed RFC 9068 profile at a fixed time.
+Each peer must also reject a changed signature without producing a token.
+Go checks that the claims are byte-for-byte identical and that the original
+key cannot verify the response.
+
 The subprocesses exchange public keys and synthetic tokens on standard
 input and output. These tests exercise signature formats and Go claim
 validation. They do not test a complete OAuth exchange.

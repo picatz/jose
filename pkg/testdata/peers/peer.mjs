@@ -3,10 +3,12 @@ import { readFileSync } from 'node:fs'
 
 const [der, compact] = readFileSync(0, 'utf8').trim().split('\n')
 const key = createPublicKey({ key: Buffer.from(der, 'base64'), format: 'der', type: 'spki' })
-const [header, claims, signature] = compact.split('.')
-if (key.asymmetricKeyType !== 'ed25519' ||
-    !verify(null, Buffer.from(header + '.' + claims), key, Buffer.from(signature, 'base64url'))) {
-  throw new Error('invalid Ed25519 signature')
+const parts = compact.split('.')
+if (parts.length !== 3) throw new Error('expected compact JWS')
+const [header, claims, signature] = parts
+if (key.asymmetricKeyType !== 'ed25519') throw new Error('expected Ed25519')
+if (!verify(null, Buffer.from(header + '.' + claims), key, Buffer.from(signature, 'base64url'))) {
+  process.exit(3)
 }
 
 const { publicKey, privateKey } = generateKeyPairSync('ed25519')

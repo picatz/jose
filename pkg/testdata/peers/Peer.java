@@ -12,12 +12,13 @@ class Peer {
         var reader = new BufferedReader(new InputStreamReader(System.in, US_ASCII));
         var spec = new X509EncodedKeySpec(Base64.getDecoder().decode(reader.readLine()));
         var key = KeyFactory.getInstance("RSA").generatePublic(spec);
-        var parts = reader.readLine().split("\\.");
+        var parts = reader.readLine().split("\\.", -1);
+        if (parts.length != 3) throw new IllegalArgumentException("expected compact JWS");
         var signature = Signature.getInstance("SHA256withRSA");
         signature.initVerify(key);
         signature.update((parts[0] + "." + parts[1]).getBytes(US_ASCII));
         if (!signature.verify(Base64.getUrlDecoder().decode(parts[2]))) {
-            throw new IllegalArgumentException("invalid RS256 signature");
+            System.exit(3);
         }
 
         var generator = KeyPairGenerator.getInstance("RSA");
