@@ -1,6 +1,7 @@
 package jwe
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -369,6 +370,21 @@ func (d Decrypter) DecryptJSON(j *JSON) (plaintext []byte, recipient int, err er
 		return nil, -1, fmt.Errorf("%w: no recipient uses an allowed algorithm", ErrNotAllowed)
 	}
 	return nil, -1, errDecryption
+}
+
+// DecryptJSONWithAAD is like [Decrypter.DecryptJSON] but also requires
+// the external authenticated data to match expected. Supply expected
+// from trusted application state. A nil slice requires an absent "aad"
+// member, while a non-nil empty slice requires an explicit empty member.
+// A mismatch returns nil, -1 and [ErrDecryption].
+func (d Decrypter) DecryptJSONWithAAD(j *JSON, expected []byte) ([]byte, int, error) {
+	if j == nil {
+		return nil, -1, ErrMalformed
+	}
+	if (j.AAD == nil) != (expected == nil) || !bytes.Equal(j.AAD, expected) {
+		return nil, -1, errDecryption
+	}
+	return d.DecryptJSON(j)
 }
 
 // authenticatedData returns the content encryption AAD: the encoded

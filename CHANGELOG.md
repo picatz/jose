@@ -5,6 +5,9 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- `jwe.Decrypter.DecryptJSONWithAAD` checks the caller's expected external
+  authenticated data before releasing plaintext.
+
 - When a JWKS refresh fails and no cached key matches a requested ID,
   verification reports `jwt.ErrKeysUnavailable`. Bearer middleware returns
   503 without asking the client to discard its token.

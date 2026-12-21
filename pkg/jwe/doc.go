@@ -37,6 +37,10 @@
 // costs a private key operation; [ParseJSON] refuses more with
 // [ErrMalformed].
 //
+// When a JSON message belongs to a particular resource, supply its public
+// identifier to [Decrypter.DecryptJSONWithAAD]. Derive the expected value
+// independently of the message. Unprotected headers are routing hints.
+//
 // # Keys
 //
 // Encryption takes the recipient's public key (*[ecdh.PublicKey],
