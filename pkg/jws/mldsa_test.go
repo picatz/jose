@@ -23,7 +23,7 @@ func TestMLDSASigningInput(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			signer := opaqueSigner{key}
+			signer := clearingSigner{key}
 			alg, err := jwa.ForKey(signer)
 			if err != nil {
 				t.Fatal(err)
