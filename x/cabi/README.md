@@ -10,8 +10,10 @@ make race     # Go race detector, concurrent C callers
 make sanitize # address sanitizer plus C undefined behavior checks
 ```
 
-Use Node 22+ for the tests. Each make target replaces the local build.
-Use `make lib` again after instrumented tests. Compile against
+Use Node 22+ for the tests. The race target links the same exports
+as a static archive to avoid conflicts with the race detector's shadow
+memory. The sanitizer target exercises the shared library. Rebuild
+with `make lib` after instrumented tests. Compile against
 [include/jose.h](include/jose.h), the hand-written public header.
 The cgo build checks its declarations against the exported functions.
 Only the three `jose_v1_` functions are supported. Incompatible changes

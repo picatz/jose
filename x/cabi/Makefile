@@ -18,8 +18,11 @@ vectors:
 build/test: tests/verify.c lib
 	$(CC) $(STRICT) $(CFLAGS) $< $(LINK) -o $@
 
-race:
-	$(MAKE) test GOFLAGS_NATIVE=-race
+# Keep the race runtime at a predictable address for its shadow memory.
+race: vectors
+	go build -race -buildmode=c-archive -o build/race.a .
+	$(CC) $(STRICT) -O2 -no-pie tests/verify.c build/race.a -ldl -lm -o build/test-race
+	build/test-race
 
 sanitize:
 	$(MAKE) test GOFLAGS_NATIVE=-asan CFLAGS='-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie'
