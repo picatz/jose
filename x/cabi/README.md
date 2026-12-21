@@ -84,6 +84,33 @@ mixed issuer sets in the trusted host. An incompatible key rejects the
 whole set. A token without a kid can try all configured keys. Keep
 different token purposes and issuers on separate handles.
 
+## Host-managed key sources
+
+Use `jose_v1_new_source` when the host owns discovery, refresh and
+revocation. Pin the algorithm, issuer and audience at construction.
+The verifier returns `JOSE_V1_UNAVAILABLE` until the first snapshot.
+
+1. Authenticate the complete set, revision and deadline in the host.
+   Publish with `jose_v1_publish`. Revisions increase strictly per handle.
+   The exclusive deadline uses Unix seconds without JWT clock skew.
+   Verify the host clock. A lookup starting at or after expiry fails closed.
+2. Publish both keys before switching signers. Remove the old key after
+   its tokens expire. A valid empty keys array withdraws all trust.
+   Malformed, expired or out-of-order updates leave the last snapshot
+   intact with its original deadline. `JOSE_V1_STALE` indicates an
+   expired update or a revision that did not advance.
+3. For immediate withdrawal call `jose_v1_revoke_key` with a trusted
+   base64url SHA-256 JWK thumbprint. The block covers every kid alias
+   and future updates for the life of the handle. Only an authorized
+   publisher may add blocks. Each distinct block consumes memory until
+   close. Persist blocks and the revision floor outside the process
+   and restore them before enabling traffic on a new replica.
+
+Writers wait for current verification on that handle to finish. They
+cannot recall results already returned. Distribute and acknowledge
+updates across replicas. Refresh failures must never extend deadlines.
+See the [C lifecycle test](tests/verify.c) and [rotation guide](../../docs/rotation.md).
+
 ## Benchmarks
 
 Run `make bench` on an idle Linux host. The [C harness](tests/bench.c)

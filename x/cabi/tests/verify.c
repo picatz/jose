@@ -4,6 +4,7 @@
 #include "threads.h"
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 static const uint8_t issuer[] = "https://issuer.example";
 static const uint8_t audience[] = "orders";
@@ -94,10 +95,52 @@ static void concurrent_close(void) {
         join_thread(threads[i]);
 }
 
+static void rotation(void) {
+    uint8_t rows[8][1024], out[4];
+    size_t sizes[8];
+    FILE *f = fopen("build/rotation", "r");
+    assert(f);
+    for (size_t i = 0; i < 8; i++) {
+        assert(fgets((char *)rows[i], sizeof rows[i], f));
+        sizes[i] = strcspn((char *)rows[i], "\r\n");
+    }
+    fclose(f);
+    const uint8_t alg[] = "Ed25519";
+    jose_v1_handle h = jose_v1_new_source(alg, sizeof alg - 1, issuer, sizeof issuer - 1,
+                                         audience, sizeof audience - 1);
+    assert(h > 0);
+    int64_t until = (int64_t)time(NULL) + 600;
+#define PUBLISH(rev, i) jose_v1_publish(h, rev, until, rows[i], sizes[i])
+#define SUBJECT(i) jose_v1_subject(h, rows[i], sizes[i], out, sizeof out)
+    assert(SUBJECT(4) == JOSE_V1_UNAVAILABLE);
+    assert(PUBLISH(1, 0) == JOSE_V1_OK);
+    assert(SUBJECT(4) == 4 && SUBJECT(5) == JOSE_V1_REJECTED);
+    assert(PUBLISH(2, 1) == JOSE_V1_OK);
+    assert(SUBJECT(4) == 4 && SUBJECT(5) == 4);
+    assert(PUBLISH(3, 2) == JOSE_V1_OK);
+    assert(PUBLISH(2, 1) == JOSE_V1_STALE);
+    assert(PUBLISH(4, 4) == JOSE_V1_ARGUMENT);
+    assert(jose_v1_publish(h, 4, 1, rows[0], sizes[0]) == JOSE_V1_STALE);
+    assert(SUBJECT(4) == JOSE_V1_REJECTED && SUBJECT(5) == 4);
+    assert(PUBLISH(4, 1) == JOSE_V1_OK);
+    assert(jose_v1_revoke_key(h, rows[7], sizes[7]) == JOSE_V1_OK);
+    assert(SUBJECT(4) == JOSE_V1_REJECTED && SUBJECT(5) == 4);
+    assert(PUBLISH(5, 3) == JOSE_V1_OK);
+    assert(SUBJECT(6) == JOSE_V1_REJECTED && SUBJECT(5) == 4);
+    const uint8_t empty[] = "{\"keys\":[]}";
+    assert(jose_v1_publish(h, 6, until, empty, sizeof empty - 1) == JOSE_V1_OK);
+    assert(SUBJECT(5) == JOSE_V1_REJECTED);
+    assert(jose_v1_close(h) == JOSE_V1_OK);
+    assert(PUBLISH(7, 1) == JOSE_V1_HANDLE);
+#undef SUBJECT
+#undef PUBLISH
+}
+
 void algorithms(int iterations);
 
 int main(void) {
     algorithms(0);
+    rotation();
     FILE *f = fopen("build/key", "rb");
     assert(f && fread(key, 1, sizeof key, f) == sizeof key);
     fclose(f);

@@ -22,7 +22,7 @@ build/test: tests/verify.c lib
 bench: lib vectors
 	$(CC) $(STRICT) $(CFLAGS) tests/bench.c tests/algorithms.c $(LINK) -o build/bench
 	GOMAXPROCS=4 build/bench
-	go test -run '^$$' -bench '^BenchmarkGo$$' -benchmem -cpu=4 .
+	go test -run '^$$' -bench '^Benchmark(Go|Publish)$$' -benchmem -cpu=4 .
 
 # Keep the race runtime at a predictable address for its shadow memory.
 race: vectors

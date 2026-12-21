@@ -31,10 +31,12 @@ type verifier = jwt.TypedVerifier[identity]
 var handles = struct {
 	sync.RWMutex
 	last int64
-	live map[int64]*verifier
-}{live: make(map[int64]*verifier)}
+	live map[int64]*entry
+}{live: make(map[int64]*entry)}
 
-func register(v *verifier) int64 {
+func register(v *verifier) int64 { return add(&entry{verifier: v}) }
+
+func add(v *entry) int64 {
 	handles.Lock()
 	defer handles.Unlock()
 	if handles.last == math.MaxInt64 {
@@ -45,7 +47,7 @@ func register(v *verifier) int64 {
 	return handles.last
 }
 
-func lookup(id int64) *verifier {
+func lookup(id int64) *entry {
 	handles.RLock()
 	defer handles.RUnlock()
 	return handles.live[id]
@@ -116,6 +118,13 @@ func jose_v1_subject(handle C.jose_v1_handle, token C.jose_v1_input, tokenLen C.
 	}
 	if tokenLen == 0 || tokenLen > C.JOSE_V1_MAX_BYTES {
 		return C.JOSE_V1_REJECTED
+	}
+	if s := v.source; s != nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		if !s.available() {
+			return C.JOSE_V1_UNAVAILABLE
+		}
 	}
 	claims, err := v.VerifyBearer(context.Background(), text(token, tokenLen))
 	if err != nil || !validText(claims.Subject) {
