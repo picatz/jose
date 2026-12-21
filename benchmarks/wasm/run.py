@@ -46,7 +46,20 @@ def browser_profile():
                 time.sleep(0.1 * (attempt + 1))
 
 
-def browser(directory, fixtures, jobs):
+def brotli(path):
+    # Reuse the WASI runner's Node installation. Compress before issuing
+    # the short-lived fixtures so build time cannot skew expiry checks.
+    script = """
+    const {brotliCompressSync, constants} = require('node:zlib');
+    const data = require('node:fs').readFileSync(process.argv[1]);
+    process.stdout.write(brotliCompressSync(data, {
+      params: {[constants.BROTLI_PARAM_QUALITY]: 9}
+    }));
+    """
+    return subprocess.check_output(['node', '-e', script, path])
+
+
+def browser(directory, fixtures, jobs, compressed):
     assets = {
         '/': ('text/html', PAGE),
         '/fixtures': ('text/plain', fixtures),
@@ -56,7 +69,8 @@ def browser(directory, fixtures, jobs):
     }
     for job in jobs:
         name = job['lib'] + '.wasm'
-        assets['/' + name] = ('application/wasm', (directory / name).read_bytes())
+        data = compressed[job['lib']] if compressed else (directory / name).read_bytes()
+        assets['/' + name] = ('application/wasm', data)
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -65,6 +79,8 @@ def browser(directory, fixtures, jobs):
             mime, data = assets[self.path]
             self.send_response(200)
             self.send_header('Content-Type', mime)
+            if compressed and mime == 'application/wasm':
+                self.send_header('Content-Encoding', 'br')
             self.send_header('Content-Length', str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -99,12 +115,13 @@ def browser(directory, fixtures, jobs):
                 process.terminate()
 
 
-def report(directory, name, text, samples):
+def report(directory, name, text, samples, compressed=None):
     counts = Counter()
     data = (directory / (name + '.wasm')).read_bytes()
     target, lib = name.split('-', 1)
+    extra = f' {len(compressed)} br-B' if compressed else ''
     print(f'BenchmarkSize/host={target}/lib={lib} 1 {len(data)} wasm-B '
-          f'{len(gzip.compress(data, mtime=0))} gzip-B')
+          f'{len(gzip.compress(data, mtime=0))} gzip-B{extra}')
     for row in text.splitlines():
         if row.startswith('ERROR'):
             raise RuntimeError(name + ': ' + text)
@@ -128,11 +145,19 @@ def main():
     parser.add_argument('--reverse', action='store_true', help='reverse application order')
     parser.add_argument('--samples', type=int, default=7)
     parser.add_argument('--target', choices=['js', 'wasip1', 'both'], default='both')
+    parser.add_argument('--brotli', action='store_true', help='serve Brotli-compressed WASM to Chromium')
     args = parser.parse_args()
+    if args.brotli and args.target == 'wasip1':
+        parser.error('--brotli requires the browser target')
     if args.samples < 1:
         parser.error('samples must be positive')
     directory = args.directory.resolve()
     libs = LIBS[::-1] if args.reverse else LIBS
+    compressed = {}
+    if args.brotli:
+        for lib in libs:
+            name = 'js-' + lib
+            compressed[name] = brotli(directory / (name + '.wasm'))
     fixtures = subprocess.check_output([directory / 'fixture'])
     if args.target != 'js':
         for lib in libs:
@@ -146,10 +171,10 @@ def main():
             report(directory, name, text, args.samples)
     if args.target != 'wasip1':
         jobs = [dict(lib='js-' + lib, samples=args.samples) for lib in libs]
-        results = browser(directory, fixtures, jobs)
+        results = browser(directory, fixtures, jobs, compressed)
         for job in jobs:
             name = job['lib']
-            report(directory, name, results[name], args.samples)
+            report(directory, name, results[name], args.samples, compressed.get(name))
 
 
 if __name__ == '__main__':

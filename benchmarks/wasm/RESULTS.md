@@ -1,5 +1,7 @@
 # WebAssembly verification measurements
 
+See [browser delivery sizes](#browser-delivery-sizes) for a later Brotli comparison.
+
 Snapshot of [00c0ae9](https://github.com/picatz/jose/commit/00c0ae903ddf20a5d22626d7d87e00495e0a7173) on a shared Linux amd64 Intel Xeon Platinum 8573C host with Go 1.27.5.
 Each verifier ran in a fresh headless Chromium 156 worker or Node 24.22.3
 WASI preview 1 process. Both hosts use V8. See the [reproduction
@@ -100,3 +102,24 @@ counts are per valid verification, rounded to the nearest integer.
 | ML-DSA-87 | picatz | 2.75 | 3.44 | 7,728 | 56 | 3.40 | 2.32 |
 | ML-DSA-87 | go-jose | 3.39 | 3.29 | 13,705 | 131 | 3.54 | 2.91 |
 | ML-DSA-87 | bearer | 3.78 | 3.61 | 14,560 | 60 | 3.90 | 3.07 |
+
+## Browser delivery sizes
+
+This separate run used the source tree of [7115527](https://github.com/picatz/jose/commit/7115527ce872cc604e1c3f91d06484195f31c1ec)
+with Go 1.27.5 and Node 24.22.3. Chromium 156 loaded each Brotli response
+through `WebAssembly.instantiateStreaming` and ran the verification fixtures.
+Reproduce with the [browser instructions](../README.md#webassembly) and
+`--target js --brotli`.
+
+| App | Stripped WASM bytes | Gzip 9 bytes | Brotli 9 bytes |
+| --- | ---: | ---: | ---: |
+| picatz | 6,801,964 | 1,872,248 | 1,578,063 |
+| golang-jwt | 6,802,689 | 1,870,849 | 1,575,247 |
+| go-jose | 6,067,493 | 1,680,175 | 1,425,489 |
+| jwx | 10,640,347 | 2,738,355 | 2,206,266 |
+| picatz typed bearer | 7,572,637 | 2,073,689 | 1,742,122 |
+
+Brotli saved 294,185 bytes over gzip for the picatz verifier. Both
+encodings expand to the same module. The table excludes HTTP headers,
+JavaScript glue and fixtures. It does not measure startup time or runtime
+memory use.
