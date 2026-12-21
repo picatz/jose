@@ -169,6 +169,13 @@ storage and rotation and supplies the access token's expiry.
 [Connect and gRPC examples](examples/interop) cover TLS, status codes and
 server stream expiry in a separate module.
 
+## Hardware keys
+
+Use `crypto.Signer` to sign JWTs and `crypto.Decrypter` to unwrap RSA
+content keys. The [hardware examples](examples/hardware) cover PKCS#11,
+AWS KMS and Google Cloud KMS in a separate module. Provider dependencies
+stay out of the root module.
+
 ## WebAssembly
 
 The root module builds for `js/wasm` and `wasip1/wasm` with Go 1.27.
