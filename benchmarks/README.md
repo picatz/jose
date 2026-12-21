@@ -79,6 +79,14 @@ python3 wasm/run.py "$out" --samples 9 > "$out/samples.txt"
 go tool benchstat -row .fullname -col /lib "$out/samples.txt"
 ```
 
+For a browser deployment measurement, run
+`python3 wasm/run.py "$out" --target js --brotli`. The driver uses Node's
+built-in Brotli encoder at quality 9 before generating fixtures. Chromium
+streams the compressed modules with `Content-Type: application/wasm` and
+`Content-Encoding: br`. The `br-B` metric is the response body size,
+excluding HTTP headers. Compression affects delivery only. Production
+servers should negotiate `Accept-Encoding` and send `Vary: Accept-Encoding`.
+
 Use `--target wasip1` or `--target js` to run one host. Repeat with
 `--reverse` to check for ordering effects. A native process
 generates ephemeral keys and a common set of signed fixtures at run time.
