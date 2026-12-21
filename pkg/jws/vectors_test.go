@@ -460,6 +460,22 @@ func TestRFC9864Ed25519(t *testing.T) {
 	if err := parsed.Verify(public); !errors.Is(err, jws.ErrAlgorithm) {
 		t.Errorf("changed alg = %v", err)
 	}
+	// A copy still carries the original protected algorithm. Re-signing
+	// replaces it only on the new message.
+	resigned := *parsed
+	if _, err := resigned.Sign(private); err != nil {
+		t.Fatal(err)
+	}
+	if err := resigned.Verify(public); err != nil {
+		t.Fatalf("re-signed: %v", err)
+	}
+	if err := parsed.Verify(public); !errors.Is(err, jws.ErrAlgorithm) {
+		t.Fatalf("original after re-signing copy: %v", err)
+	}
+	resigned.Header[header.Algorithm] = jwa.Ed25519
+	if err := resigned.Verify(public); !errors.Is(err, jws.ErrAlgorithm) {
+		t.Fatalf("changed re-signed alg: %v", err)
+	}
 	changed, err := jws.Parse(strings.Replace(token, "eyJhbGciOiJFZDI1NTE5In0", "eyJhbGciOiJFZERTQSJ9", 1))
 	if err != nil {
 		t.Fatal(err)

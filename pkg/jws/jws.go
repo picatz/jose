@@ -60,6 +60,9 @@ type Signature struct {
 	// or the computed string representation if constructed.
 	raw string
 
+	// parsedAlg comes from raw and survives edits to the public Header.
+	parsedAlg jwa.Algorithm
+
 	// encodedHeader is the protected header exactly as signed or received by
 	// [ParseDetached] for an unencoded payload, which has no raw form.
 	encodedHeader string
@@ -181,6 +184,7 @@ func parse(input string, understood []string) (*Signature, error) {
 		Payload:   payload,
 		Signature: signature,
 		raw:       input,
+		parsedAlg: alg,
 	}
 
 	return token, nil
@@ -785,13 +789,21 @@ func (t *Signature) eddsaVerify(alg jwa.Algorithm, key any, signingInput []byte)
 
 	// Both identifiers use the same primitive. A caller editing Header
 	// after parsing must not be able to relabel a valid signature.
-	segment, _, _ := bytes.Cut(signingInput, []byte("."))
-	data, err := base64url.Decode(string(segment))
-	var protected Header
-	if err != nil || strictjson.Unmarshal(data, &protected) != nil {
-		return fail(ErrFormat, "invalid protected header")
+	signed := t.parsedAlg
+	if signed == "" {
+		// Other serializations and newly signed messages have no parsed header.
+		segment, _, _ := bytes.Cut(signingInput, []byte("."))
+		data, err := base64url.Decode(string(segment))
+		var protected Header
+		if err != nil || strictjson.Unmarshal(data, &protected) != nil {
+			return fail(ErrFormat, "invalid protected header")
+		}
+		signed, err = protected.Algorithm()
+		if err != nil {
+			return fail(ErrAlgorithm, "missing or invalid protected algorithm: %w", err)
+		}
 	}
-	if signed, err := protected.Algorithm(); err != nil || signed != alg {
+	if signed != alg {
 		return fail(ErrAlgorithm, "algorithm differs from protected header")
 	}
 
