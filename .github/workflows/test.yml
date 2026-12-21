@@ -65,6 +65,13 @@ jobs:
           go mod tidy -diff
           go vet ./...
           go test -race ./...
+      - name: Test optional hardware key examples offline
+        if: matrix.go == 'stable'
+        working-directory: examples/hardware
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          go test -race ./...
       - name: Test optional JOSE analyzers
         if: matrix.go == 'stable'
         working-directory: tools
