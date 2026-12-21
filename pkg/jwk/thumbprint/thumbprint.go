@@ -20,12 +20,20 @@ var ErrInvalidKey = errors.New("thumbprint: invalid key")
 //
 // https://www.rfc-editor.org/rfc/rfc7638.html#section-3.2
 // https://www.rfc-editor.org/rfc/rfc8037.html#section-2
-var requiredMembers = map[string][]string{
-	jwk.KeyTypeAKP: {jwk.Algorithm, jwk.KeyType, jwk.Pub}, // RFC 9964 §6
-	jwk.KeyTypeEC:  {jwk.Curve, jwk.KeyType, jwk.X, jwk.Y},
-	jwk.KeyTypeRSA: {jwk.E, jwk.KeyType, jwk.N},
-	jwk.KeyTypeOKP: {jwk.Curve, jwk.KeyType, jwk.X},
-	jwk.KeyTypeOct: {jwk.K, jwk.KeyType},
+func requiredMembers(kty string) []string {
+	switch kty {
+	case jwk.KeyTypeAKP:
+		return []string{jwk.Algorithm, jwk.KeyType, jwk.Pub} // RFC 9964 §6
+	case jwk.KeyTypeEC:
+		return []string{jwk.Curve, jwk.KeyType, jwk.X, jwk.Y}
+	case jwk.KeyTypeRSA:
+		return []string{jwk.E, jwk.KeyType, jwk.N}
+	case jwk.KeyTypeOKP:
+		return []string{jwk.Curve, jwk.KeyType, jwk.X}
+	case jwk.KeyTypeOct:
+		return []string{jwk.K, jwk.KeyType}
+	}
+	return nil
 }
 
 // Generate returns the JWK Thumbprint for the given JWK following
@@ -41,8 +49,8 @@ func Generate(value jwk.Key, h crypto.Hash) ([]byte, error) {
 	if !ok {
 		return nil, ErrInvalidKey
 	}
-	members, ok := requiredMembers[kty]
-	if !ok {
+	members := requiredMembers(kty)
+	if members == nil {
 		return nil, fmt.Errorf("%w: unsupported key type %q", ErrInvalidKey, kty)
 	}
 
