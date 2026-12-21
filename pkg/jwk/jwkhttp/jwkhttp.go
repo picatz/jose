@@ -184,8 +184,9 @@ type Keys struct {
 	mu         sync.Mutex
 	checkedURL string // first URL that passed checkURL
 	keys       jwt.Keys
-	fetched    time.Time // last successful fetch
-	attempted  time.Time // last attempt, successful or not
+	byID       map[string]int // immutable index into keys
+	fetched    time.Time      // last successful fetch
+	attempted  time.Time      // last attempt, successful or not
 	lastErr    error
 	inflight   *fetch
 	now        func() time.Time // for tests
@@ -228,7 +229,7 @@ func (k *Keys) Invalidate() {
 	k.mu.Lock()
 	old := k.inflight
 	k.inflight = nil
-	k.keys = nil
+	k.keys, k.byID = nil, nil
 	k.fetched = time.Time{}
 	k.attempted = time.Time{}
 	k.lastErr = nil
@@ -318,7 +319,7 @@ func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
 				return nil, fmt.Errorf("jwkhttp: waiting for key set: %w", ctx.Err())
 			}
 		}
-		keys, lastErr := k.keys, k.lastErr
+		keys, byID, lastErr := k.keys, k.byID, k.lastErr
 		k.mu.Unlock()
 
 		if !have {
@@ -333,6 +334,13 @@ func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
 			}
 			return nil, fmt.Errorf("%w: %w", ErrStale, lastErr)
 		}
+		if byID != nil && kid != "" {
+			i, ok := byID[kid]
+			if !ok {
+				return nil, nil
+			}
+			return []jwt.Key{keys[i]}, nil
+		}
 		return keys.Keys(ctx, kid)
 	}
 }
@@ -345,7 +353,27 @@ func (k *Keys) clock() time.Time {
 }
 
 func (k *Keys) hasKey(kid string) bool {
+	if k.byID != nil {
+		_, ok := k.byID[kid]
+		return ok
+	}
 	return slices.ContainsFunc(k.keys, func(key jwt.Key) bool { return key.ID == kid })
+}
+
+// FetchSet rejects duplicate IDs. Small sets and keys without IDs use
+// the ordinary scan because an unnamed key matches every requested ID.
+func indexKeys(keys jwt.Keys) map[string]int {
+	if len(keys) <= 8 {
+		return nil
+	}
+	index := make(map[string]int, len(keys))
+	for i, k := range keys {
+		if k.ID == "" {
+			return nil
+		}
+		index[k.ID] = i
+	}
+	return index
 }
 
 // refresh fetches the set without holding mu and, on success, replaces the
@@ -359,6 +387,7 @@ func (k *Keys) refresh(ctx context.Context, now time.Time, f *fetch) {
 			keys = jwt.Keys{}
 		}
 	}
+	byID := indexKeys(keys)
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.inflight != f {
@@ -366,7 +395,8 @@ func (k *Keys) refresh(ctx context.Context, now time.Time, f *fetch) {
 		return
 	}
 	if err == nil {
-		k.keys, k.fetched, k.lastErr = keys, now, nil
+		k.keys, k.byID = keys, byID
+		k.fetched, k.lastErr = now, nil
 	} else {
 		k.lastErr = err
 	}
