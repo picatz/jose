@@ -1,10 +1,12 @@
 """Run from x/cabi with python3 clients/python_example.py."""
 from contextlib import contextmanager
 import ctypes as c
+import sys
 from pathlib import Path
 
 build = Path(__file__).resolve().parents[1] / "build"
-lib = c.CDLL(str(build / "libjose.so"))
+library = {"darwin": "libjose.dylib", "win32": "jose.dll"}.get(sys.platform, "libjose.so")
+lib = c.CDLL(str(build / library))
 span = [c.c_char_p, c.c_size_t]
 lib.jose_v1_new.argtypes = span * 3
 lib.jose_v1_new.restype = c.c_int64

@@ -1,7 +1,22 @@
 # Experimental C ABI v1
 
-Build a Linux shared library from this directory with Go 1.27, cgo,
-make and a C17 compiler. The root Go module has no dependency on cgo.
+Build from this directory with Go 1.27, cgo and a C17 compiler. The root Go module has no dependency on cgo.
+
+Run `bash native.sh` on Linux, macOS or Windows (Git Bash). This builds
+the shared library, runs C and Python interoperability tests and measures
+verification from native threads. Install Node 24.22+ and Python 3.10+
+for the test clients. The host toolchain and clients must have matching
+architectures.
+
+| Platform | Toolchain | Output |
+| --- | --- | --- |
+| Linux | GCC or Clang | `build/libjose.so` |
+| macOS | Xcode Command Line Tools | `build/libjose.dylib` |
+| Windows | MinGW-w64 GCC on PATH | `build/jose.dll` |
+
+Link against the shared library alongside the [public header](include/jose.h).
+Use a trusted installation path for the library and its dependencies.
+The additional Make targets below are for Linux.
 
 ```sh
 make lib      # build/libjose.so
@@ -72,9 +87,9 @@ different token purposes and issuers on separate handles.
 ## Benchmarks
 
 Run `make bench` on an idle Linux host. The [C harness](tests/bench.c)
-reports 500 warm verifications per algorithm using the C process clock,
+reports 500 warm verifications per algorithm using the C clock (elapsed time on Windows, CPU time on Unix),
 then measures 10,000 create/close pairs after initialization and 10,000
-verifications per case from one and four pthreads sharing a handle.
+verifications per case from one and four host threads sharing a handle.
 It uses a monotonic clock, excludes thread creation and includes the
 start barrier and joins. The invalid case changes a signature byte
 while retaining a well-formed compact JWT.

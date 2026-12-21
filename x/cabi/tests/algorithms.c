@@ -33,7 +33,7 @@ static void check(char *alg, char *set, char *token, int iterations) {
         for (int i = 0; i < iterations; i++)
             assert(jose_v1_subject(h, raw, len, out, sizeof out) == 4);
         double ns = (double)(clock() - start) * 1e9 / CLOCKS_PER_SEC / iterations;
-        printf("%-10s %5zu bytes %9.0f CPU ns/op\n", alg, len, ns);
+        printf("%-10s %5zu bytes %9.0f clock ns/op\n", alg, len, ns);
     }
     char *sig = strrchr(token, '.');
     assert(sig && sig[1]);
