@@ -40,6 +40,10 @@
 //
 // Listing several algorithms in [Verifier.Algorithms] permits any one of them.
 //
+// For signed OAuth access tokens, set [Verifier.RequireAccessToken] and
+// leave [Verifier.Types] nil. This checks the RFC 9068 profile including
+// the syntax of "scope". Check the permissions for each resource separately.
+//
 // # Keys
 //
 // A Verifier gets its keys from a [KeySource]: [Keys] for a fixed list,
