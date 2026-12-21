@@ -1,0 +1,110 @@
+#define _POSIX_C_SOURCE 200809L
+#include "jose.h"
+#include <assert.h>
+#include <pthread.h>
+#include <sched.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <string.h>
+
+static const uint8_t issuer[] = "https://issuer.example";
+static const uint8_t audience[] = "orders";
+static const uint8_t subject[] = "Zo\xc3\xab";
+static uint8_t key[32], token[JOSE_V1_MAX_BYTES];
+static size_t length;
+
+static jose_v1_handle create(void) {
+    return jose_v1_new(key, sizeof key, issuer, sizeof issuer - 1,
+                       audience, sizeof audience - 1);
+}
+
+static int32_t verify(jose_v1_handle h) {
+    uint8_t out[sizeof subject - 1];
+    int32_t n = jose_v1_subject(h, token, length, out, sizeof out);
+    if (n > 0) {
+        assert(n == sizeof out);
+        assert(memcmp(out, subject, sizeof out) == 0);
+    }
+    return n;
+}
+
+static size_t read_token(FILE *f, uint8_t *buf) {
+    if (!fgets((char *)buf, JOSE_V1_MAX_BYTES, f)) {
+        assert(feof(f));
+        return 0;
+    }
+    size_t n = strlen((char *)buf);
+    assert(n > 1 && buf[n - 1] == '\n');
+    return n - 1;
+}
+
+static void boundaries(FILE *f) {
+    assert(jose_v1_new(NULL, 32, issuer, 1, audience, 1) == JOSE_V1_ARGUMENT);
+    assert(jose_v1_new(key, SIZE_MAX, issuer, 1, audience, 1) == JOSE_V1_ARGUMENT);
+    assert(jose_v1_new(key, 32, issuer, SIZE_MAX, audience, 1) == JOSE_V1_ARGUMENT);
+    assert(jose_v1_new(key, 32, issuer, sizeof issuer, audience, 1) == JOSE_V1_ARGUMENT);
+    assert(jose_v1_new(key, 32, issuer, 1, (const uint8_t *)"\xff", 1) == JOSE_V1_ARGUMENT);
+    jose_v1_handle h = create();
+    assert(h > 0);
+    key[0] ^= 1;
+    assert(verify(h) > 0); // Constructor copied the key.
+    key[0] ^= 1;
+    uint8_t buf[6] = {1, 2, 3, 4, 5, 6};
+    assert(jose_v1_subject(h, NULL, 1, buf, 6) == JOSE_V1_ARGUMENT);
+    assert(jose_v1_subject(h, token, SIZE_MAX, buf, 6) == JOSE_V1_REJECTED);
+    assert(jose_v1_subject(h, token, length, NULL, 1) == JOSE_V1_ARGUMENT);
+    assert(jose_v1_subject(h, token, length, NULL, 0) == JOSE_V1_SHORT);
+    assert(jose_v1_subject(h, token, length, buf, 3) == JOSE_V1_SHORT);
+    uint8_t bad[JOSE_V1_MAX_BYTES];
+    size_t n;
+    while ((n = read_token(f, bad))) {
+        assert(jose_v1_subject(h, bad, n, buf, sizeof buf) == JOSE_V1_REJECTED);
+    }
+    assert(memcmp(buf, (uint8_t[]){1, 2, 3, 4, 5, 6}, sizeof buf) == 0);
+    assert(jose_v1_subject(h, token, length, buf + 1, 4) == 4);
+    assert(buf[0] == 1 && buf[5] == 6);
+    assert(jose_v1_close(h) == JOSE_V1_OK);
+    assert(jose_v1_close(h) == JOSE_V1_HANDLE);
+    jose_v1_handle next = create();
+    assert(next > 0 && next != h && verify(h) == JOSE_V1_HANDLE);
+    assert(verify(0) == JOSE_V1_HANDLE && verify(-1) == JOSE_V1_HANDLE);
+    assert(jose_v1_close(next) == JOSE_V1_OK);
+}
+
+static atomic_int started;
+static void *worker(void *arg) {
+    jose_v1_handle h = *(jose_v1_handle *)arg;
+    assert(verify(h) > 0);
+    atomic_fetch_add(&started, 1);
+    int32_t n;
+    do {
+        n = verify(h);
+    } while (n > 0);
+    assert(n == JOSE_V1_HANDLE);
+    return NULL;
+}
+
+static void concurrent_close(void) {
+    jose_v1_handle h = create();
+    pthread_t threads[4];
+    for (int i = 0; i < 4; i++)
+        assert(pthread_create(&threads[i], NULL, worker, &h) == 0);
+    while (atomic_load(&started) != 4)
+        sched_yield();
+    assert(jose_v1_close(h) == JOSE_V1_OK);
+    for (int i = 0; i < 4; i++)
+        assert(pthread_join(threads[i], NULL) == 0);
+}
+
+int main(void) {
+    FILE *f = fopen("build/key", "rb");
+    assert(f && fread(key, 1, sizeof key, f) == sizeof key);
+    fclose(f);
+    f = fopen("build/tokens", "r");
+    assert(f);
+    length = read_token(f, token);
+    boundaries(f);
+    fclose(f);
+    concurrent_close();
+    puts("C verification passed");
+}

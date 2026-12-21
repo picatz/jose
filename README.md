@@ -176,6 +176,12 @@ content keys. The [hardware examples](examples/hardware) cover PKCS#11,
 AWS KMS and Google Cloud KMS in a separate module. Provider dependencies
 stay out of the root module.
 
+## Native verification
+
+The [experimental C ABI](x/cabi) verifies Ed25519 bearer JWTs and copies
+the verified subject into a caller-owned buffer. It builds separately
+from the Go library and requires cgo.
+
 ## WebAssembly
 
 The [JavaScript example](examples/wasm) loads a Go verifier as an ES
