@@ -3,6 +3,7 @@ package jwehpke_test
 import (
 	"bytes"
 	"crypto/hpke"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -140,6 +141,64 @@ func TestHybridContentSegments(t *testing.T) {
 				}
 			}
 			parts[i] = original
+		}
+	}
+}
+
+// Without external AAD, compact and flattened JWE carry the same authenticated
+// segments. Translate the wire fields without re-encoding the protected header.
+func TestPostQuantumSerializations(t *testing.T) {
+	for _, tc := range pqSuites {
+		for _, wrap := range []bool{false, true} {
+			s := pqSuite(tc.alg, wrap)
+			t.Run(string(s.Algorithm), func(t *testing.T) {
+				key, err := tc.kem.GenerateKey()
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, payload := range [][]byte{nil, {0, 255}, bytes.Repeat([]byte("data"), 1024)} {
+					raw, err := s.Encrypt(key.PublicKey(), payload)
+					if err != nil {
+						t.Fatal(err)
+					}
+					parts := strings.Split(raw, ".")
+					if len(parts) != 5 {
+						t.Fatalf("got %d compact segments", len(parts))
+					}
+					fields := map[string]string{"protected": parts[0], "encrypted_key": parts[1], "ciphertext": parts[3]}
+					if wrap {
+						fields["iv"], fields["tag"] = parts[2], parts[4]
+					}
+					wire, err := json.Marshal(fields)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got, err := s.DecryptJSON(key, wire, nil); err != nil || !bytes.Equal(got, payload) {
+						t.Fatalf("compact to JSON: %v", err)
+					}
+
+					for _, aad := range [][]byte{nil, {}, []byte("orders")} {
+						wire, err := s.EncryptJSON(key.PublicKey(), payload, aad)
+						if err != nil {
+							t.Fatal(err)
+						}
+						var obj map[string]string
+						if err := json.Unmarshal(wire, &obj); err != nil {
+							t.Fatal(err)
+						}
+						compact := strings.Join([]string{obj["protected"], obj["encrypted_key"], obj["iv"], obj["ciphertext"], obj["tag"]}, ".")
+						got, err := s.Decrypt(key, compact)
+						if aad != nil {
+							// Compact JWE cannot carry external AAD, even an explicit empty value.
+							if got != nil || !errors.Is(err, jwehpke.ErrDecrypt) {
+								t.Fatalf("dropped AAD: %v", err)
+							}
+						} else if err != nil || !bytes.Equal(got, payload) {
+							t.Fatalf("JSON to compact: %v", err)
+						}
+					}
+				}
+			})
 		}
 	}
 }
