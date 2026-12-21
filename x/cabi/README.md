@@ -201,3 +201,22 @@ in their provider and use the Go signer interface when export is forbidden.
 See the [ctypes examples](tests/signatures.py) for two-way interoperation
 with Node, including [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)
 ML-DSA. All test keys are ephemeral.
+
+## Encrypt for one recipient
+
+Use `jose_v1_jwe_encrypt` with the recipient's trusted public JWK and
+`jose_v1_jwe_decrypt` with their private JWK. Use separate keys for
+signing. Pin `alg` on the key to RSA-OAEP-256, ECDH-ES or ECDH-ES with
+A128KW, A192KW or A256KW. If present, `use` must be `enc` and `key_ops`
+must contain only the applicable operation (`wrapKey` or `unwrapKey`
+for RSA, `deriveKey` for ECDH). Content encryption is always A256GCM.
+
+Compact JWE requires absent external data (`NULL, 0`). JSON encryption
+produces flattened JWE. Pass the expected additional authenticated data
+(up to 16 KiB) independently to decryption. A non-null pointer with
+length zero means explicitly empty data. This data is visible on the wire.
+Both algorithms must appear in the protected header.
+
+Anyone with the public key can encrypt. To authenticate the sender,
+verify a signed inner message under a separate trust policy before
+acting on the plaintext. See the [Python example](tests/encryption.py).

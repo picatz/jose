@@ -80,6 +80,16 @@ int32_t jose_v1_jws_sign(jose_v1_input private_jwk, size_t key_len, int32_t form
 int32_t jose_v1_jws_verify(jose_v1_input public_jwk, size_t key_len, int32_t format,
                            jose_v1_input wire, size_t len, uint8_t *out, size_t capacity);
 
+/* Single-recipient A256GCM with a trusted JWK pinning the key algorithm.
+ * Pass NULL, 0 for absent AAD. JSON also accepts explicit empty AAD.
+ * Decryption requires the expected AAD and does not identify the sender. */
+int32_t jose_v1_jwe_encrypt(jose_v1_input public_jwk, size_t key_len, int32_t format,
+                            jose_v1_input payload, size_t len, jose_v1_input aad,
+                            size_t aad_len, uint8_t *out, size_t capacity);
+int32_t jose_v1_jwe_decrypt(jose_v1_input private_jwk, size_t key_len, int32_t format,
+                            jose_v1_input wire, size_t len, jose_v1_input expected_aad,
+                            size_t aad_len, uint8_t *out, size_t capacity);
+
 /* Thread safe. Calls that already obtained the verifier can finish.
  * Repeated close and subsequent lookups return JOSE_V1_HANDLE. */
 int32_t jose_v1_close(jose_v1_handle handle);
