@@ -53,7 +53,10 @@ and remove lagging replicas from service when required.
 A successful empty lookup means no authorized key. A failed lookup
 wraps `jwt.ErrKeysUnavailable` during verification. The standard
 [HTTP handler](../pkg/jwt/jwthttp/handler.go) returns 503 on a lookup
-failure. Clients should back off with jitter and retry only safe requests.
+failure. If a refresh fails and the named key has no cached candidate,
+the lookup returns that failure. Cached matches remain usable within the
+stale window. After a successful refresh a missing key gives 401.
+Clients should back off with jitter and retry only safe requests.
 A 503 should never trigger a fleet-wide credential refresh.
 
 To revoke one token, use a [typed claim check](../pkg/jwt/checks_test.go)

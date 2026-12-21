@@ -5,6 +5,10 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- When a JWKS refresh fails and no cached key matches a requested ID,
+  verification reports `jwt.ErrKeysUnavailable`. Bearer middleware returns
+  503 without asking the client to discard its token.
+
 - `jwkhttp.Keys.Invalidate` drops cached verification keys and supersedes
   pending fetches after a trusted issuer update.
 
