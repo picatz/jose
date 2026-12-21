@@ -4,7 +4,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,85 +12,53 @@ import (
 	"github.com/picatz/jose/pkg/header"
 	"github.com/picatz/jose/pkg/jwa"
 	"github.com/picatz/jose/pkg/jwt"
-	"github.com/picatz/jose/pkg/jwt/jwthttp"
 )
 
-func Test_main(t *testing.T) {
-	// Create a public/private key pair (ECDSA)
-	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+func Example() {
+	main()
+	// Output: Welcome back, Alice!
+}
+
+func TestWelcome(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		t.Fatalf("failed to generate key pair: %v", err)
+		t.Fatal(err)
 	}
-
-	// Create a JWT token, sign it with the private key.
-	token, err := jwt.New(
-		header.Parameters{
-			header.Type:      jwt.Type,
-			header.Algorithm: jwa.ES256,
-		},
-		jwt.ClaimsSet{
-			jwt.Issuer:         "https://issuer.example",
-			jwt.Audience:       "https://api.example",
-			jwt.ExpirationTime: time.Now().Add(time.Hour),
-			"sub":              "1234567890",
-			"name":             "John Doe",
-		},
-		private,
-	)
-	if err != nil {
-		panic(err)
-	}
-
-	verifier := &jwt.Verifier{
-		Keys:     jwt.Keys{{Public: &private.PublicKey}},
-		Issuer:   "https://issuer.example",
-		Audience: "https://api.example",
-	}
-
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		bearerToken, err := jwthttp.BearerToken(r)
-		if err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-
-		verified, err := verifier.Verify(r.Context(), bearerToken)
-		if err != nil {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-
-		sub, ok := verified.Claims[jwt.Subject]
-		if !ok {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-
-		if sub != "1234567890" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-
-		name, ok := verified.Claims["name"]
-		if !ok {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(fmt.Sprintf("Welcome back, %s!", name)))
-	})
-
-	rec := httptest.NewRecorder()
-
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set("Authorization", "Bearer "+token.String())
-
-	mux.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected status code %d, got %d", http.StatusOK, rec.Code)
+	handler := welcome(&key.PublicKey)
+	now := time.Now()
+	for _, tc := range []struct {
+		name, user string
+		edit       func(jwt.ClaimsSet)
+		want       int
+	}{
+		{"owner", "alice", nil, http.StatusOK},
+		{"other account", "bob", nil, http.StatusForbidden},
+		{"missing name", "alice", func(c jwt.ClaimsSet) { delete(c, "name") }, http.StatusUnauthorized},
+		{"wrong type", "alice", func(c jwt.ClaimsSet) { c["name"] = 42 }, http.StatusUnauthorized},
+		{"wrong audience", "alice", func(c jwt.ClaimsSet) { c[jwt.Audience] = "other" }, http.StatusUnauthorized},
+		{"long lifetime", "alice", func(c jwt.ClaimsSet) { c[jwt.ExpirationTime] = now.Add(time.Hour) }, http.StatusUnauthorized},
+		{"bound", "alice", func(c jwt.ClaimsSet) { c["cnf"] = map[string]string{"jkt": "example"} }, http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := jwt.ClaimsSet{
+				jwt.Issuer: issuer, jwt.Audience: audience, jwt.Subject: "alice",
+				jwt.IssuedAt: now, jwt.ExpirationTime: now.Add(time.Minute), "name": "Alice",
+			}
+			if tc.edit != nil {
+				tc.edit(c)
+			}
+			token, err := jwt.New(header.Parameters{header.Algorithm: jwa.ES256}, c, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequest(http.MethodGet, "/users/"+tc.user, nil)
+			r.SetPathValue("user", tc.user)
+			r.Header.Set("Authorization", "Bearer "+token.String())
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("status = %d, want %d", w.Code, tc.want)
+			}
+		})
 	}
 }
