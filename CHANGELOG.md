@@ -5,6 +5,9 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- `jwkhttp.Keys.Invalidate` drops cached verification keys and supersedes
+  pending fetches after a trusted issuer update.
+
 - `jwt.Verifier.RequireAccessToken` opts into the signed RFC 9068 profile.
   Leave `Types` nil and configure the issuer and audience. Existing
   `Types` policies keep their behavior. See the [HTTPS example](examples/http).

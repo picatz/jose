@@ -187,9 +187,14 @@ type Keys struct {
 	fetched    time.Time // last successful fetch
 	attempted  time.Time // last attempt, successful or not
 	lastErr    error
-	pendingKid string           // missing kid that triggered the current fetch
-	inflight   chan struct{}    // closed when the in-flight fetch finishes
+	inflight   *fetch
 	now        func() time.Time // for tests
+}
+
+type fetch struct {
+	kid    string // missing kid that triggered the fetch, if any
+	done   chan struct{}
+	cancel context.CancelFunc
 }
 
 var _ jwt.KeySource = (*Keys)(nil)
@@ -209,6 +214,29 @@ func (k *Keys) Status() CacheStatus {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return CacheStatus{LastAttempt: k.attempted, LastSuccess: k.fetched, LastError: k.lastErr, Refreshing: k.inflight != nil}
+}
+
+// Invalidate discards the cached set and resets [Keys.Status]. It cancels
+// any pending fetch and discards its result. Waiting callers and the next
+// lookup share a new fetch, even within RefetchInterval. If that fetch
+// fails, no stale keys are available.
+//
+// Call Invalidate only on a trusted notification, never on a token error.
+// It affects this process only. It cannot recall keys already returned or
+// prevent an upstream cache from serving a retired key again.
+func (k *Keys) Invalidate() {
+	k.mu.Lock()
+	old := k.inflight
+	k.inflight = nil
+	k.keys = nil
+	k.fetched = time.Time{}
+	k.attempted = time.Time{}
+	k.lastErr = nil
+	k.mu.Unlock()
+	if old != nil {
+		old.cancel()
+		close(old.done)
+	}
 }
 
 func clamp(d, def, lo, hi time.Duration) time.Duration {
@@ -264,19 +292,20 @@ func (k *Keys) Keys(ctx context.Context, kid string) ([]jwt.Key, error) {
 		usable := have && age < ttl+maxStale
 		var wait chan struct{}
 		if k.inflight != nil {
-			if !usable || kid != "" && kid == k.pendingKid {
-				wait = k.inflight
+			if !usable || kid != "" && kid == k.inflight.kid {
+				wait = k.inflight.done
 			}
-		} else if !waited && (k.attempted.IsZero() || now.Sub(k.attempted) >= interval) {
+		} else if k.attempted.IsZero() || !waited && now.Sub(k.attempted) >= interval {
 			missing := have && kid != "" && !k.hasKey(kid)
 			if !have || age >= ttl || missing {
-				wait = make(chan struct{})
+				shared, cancel := context.WithCancel(context.WithoutCancel(ctx))
+				f := &fetch{done: make(chan struct{}), cancel: cancel}
 				if missing {
-					k.pendingKid = kid
+					f.kid = kid
 				}
-				k.inflight = wait
+				wait, k.inflight = f.done, f
 				k.attempted = now
-				go k.refresh(context.WithoutCancel(ctx), now, wait)
+				go k.refresh(shared, now, f)
 			}
 		}
 		if wait != nil {
@@ -320,9 +349,9 @@ func (k *Keys) hasKey(kid string) bool {
 }
 
 // refresh fetches the set without holding mu and, on success, replaces the
-// cache. On failure the previous keys stay. It always clears the in-flight
-// marker and closes done.
-func (k *Keys) refresh(ctx context.Context, now time.Time, done chan struct{}) {
+// cache. On failure the previous keys stay.
+func (k *Keys) refresh(ctx context.Context, now time.Time, f *fetch) {
+	defer f.cancel()
 	set, err := FetchSet(ctx, k.URL, k.Client)
 	var keys jwt.Keys
 	if err == nil {
@@ -331,13 +360,16 @@ func (k *Keys) refresh(ctx context.Context, now time.Time, done chan struct{}) {
 		}
 	}
 	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.inflight != f {
+		// Invalidate owns the wakeup, even if the transport ignored cancellation.
+		return
+	}
 	if err == nil {
 		k.keys, k.fetched, k.lastErr = keys, now, nil
 	} else {
 		k.lastErr = err
 	}
-	k.pendingKid = ""
 	k.inflight = nil
-	k.mu.Unlock()
-	close(done)
+	close(f.done)
 }
