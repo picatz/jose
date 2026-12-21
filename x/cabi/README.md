@@ -50,6 +50,22 @@ It uses the Go verifier's 30-second clock skew and rejects confirmation
 claims. Treat the subject as data scoped to the issuer. Applications
 still enforce authorization, replay and revocation policy.
 
+## Benchmarks
+
+Run `make bench` on an idle Linux host. The [C harness](tests/bench.c)
+measures 10,000 create/close pairs after initialization, then 10,000
+verifications per case from one and four pthreads sharing a handle.
+It uses a monotonic clock, excludes thread creation and includes the
+start barrier and joins. The invalid case changes a signature byte
+while retaining a well-formed compact JWT.
+
+The [Go baseline](benchmark_test.go) uses the same public key and
+valid token with a preconfigured typed verifier. Both programs use
+GOMAXPROCS=4. Only the Go benchmark reports allocations. The C path
+also crosses the ABI, copies input, looks up the handle and writes
+output. Compare repeated runs on the same machine. Parallel ns/op
+measures aggregate throughput, not per-request latency.
+
 ## Ownership and concurrency
 
 - Tokens, issuer and audience are limited to 16 KiB each. Text fields use

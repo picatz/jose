@@ -18,6 +18,12 @@ vectors:
 build/test: tests/verify.c lib
 	$(CC) $(STRICT) $(CFLAGS) $< $(LINK) -o $@
 
+.PHONY: bench
+bench: lib vectors
+	$(CC) $(STRICT) $(CFLAGS) tests/bench.c $(LINK) -o build/bench
+	GOMAXPROCS=4 build/bench
+	go test -run '^$$' -bench '^BenchmarkGo$$' -benchmem -cpu=4 .
+
 # Keep the race runtime at a predictable address for its shadow memory.
 race: vectors
 	go build -race -buildmode=c-archive -o build/race.a .
