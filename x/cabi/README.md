@@ -170,3 +170,34 @@ The wrappers distinguish rejected credentials from configuration and
 lifecycle errors. Each concurrent invocation owns its output storage.
 Native calls are synchronous. Move sustained work off the event loop.
 These are source examples for trusted hosts, not published packages.
+
+## Public keys and arbitrary signed payloads
+
+`jose_v1_jwk_public` validates a private JWK and exports only the required
+public members. Configure use, ID and algorithm separately. AKP includes
+its required algorithm. `jose_v1_jwk_thumbprint` accepts a public JWK
+and returns its 43-byte base64url SHA-256 thumbprint for revocation.
+
+Use `jose_v1_jws_sign` and `jose_v1_jws_verify` for binary data. Set
+`alg` once on the trusted asymmetric JWK. If present, `use` must be
+`sig` and `key_ops` must list just the requested operation. Select
+`JOSE_V1_COMPACT` or `JOSE_V1_JSON`. JSON signing emits flattened JWS.
+JSON verification accepts flattened or general syntax and requires a
+valid signature with the pinned, protected algorithm. It does not
+require all signatures to verify. Unprotected headers convey no trust.
+
+Use a separate key for each purpose. A valid JWS proves integrity only.
+For bearer credentials use the JWT verifier to check issuer, audience,
+expiration and token purpose. Never authorize a request by decoding
+arbitrary JWS payload bytes.
+
+Binary calls return a nonnegative byte count, including zero on success
+with an empty payload. Use a buffer up to 1 MiB for payloads or 2 MiB
+for serialized messages, and up to 64 KiB for keys. Negative results
+leave output untouched. Private key JSON must come from a trusted host.
+The Go runtime may retain copies in managed memory. Keep hardware keys
+in their provider and use the Go signer interface when export is forbidden.
+
+See the [ctypes examples](tests/signatures.py) for two-way interoperation
+with Node, including [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)
+ML-DSA. All test keys are ephemeral.

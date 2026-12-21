@@ -6,6 +6,7 @@ clients: python node rust swift
 
 python: lib vectors
 	python3 clients/python_example.py
+	python3 tests/signatures.py
 
 node: lib vectors
 	$(CC) $(STRICT) $(CFLAGS) -isystem "$(NODE_INCLUDE)" -shared -fPIC clients/addon.c $(LINK) -o build/jose.node
