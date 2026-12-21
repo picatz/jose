@@ -5,6 +5,23 @@ Until v1, minor versions may change the API; every change is listed here.
 
 ## Unreleased
 
+- JWE decryption rejects nil messages and applies the parser's 16-recipient
+  limit to in-memory JSON messages as well. Both return `jwe.ErrMalformed`.
+
+- `jwe.Decrypter.DecryptJSONWithAAD` checks the caller's expected external
+  authenticated data before releasing plaintext.
+
+- When a JWKS refresh fails and no cached key matches a requested ID,
+  verification reports `jwt.ErrKeysUnavailable`. Bearer middleware returns
+  503 without asking the client to discard its token.
+
+- `jwkhttp.Keys.Invalidate` drops cached verification keys and supersedes
+  pending fetches after a trusted issuer update.
+
+- `jwt.Verifier.RequireAccessToken` opts into the signed RFC 9068 profile.
+  Leave `Types` nil and configure the issuer and audience. Existing
+  `Types` policies keep their behavior. See the [HTTPS example](examples/http).
+
 - `jwthttp.VerifyAuthorization` verifies a complete slice of Authorization
   values from HTTP headers or RPC metadata.
 

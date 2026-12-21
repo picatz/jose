@@ -300,6 +300,13 @@ type Verifier struct {
 	// A positive limit requires both claims and an expiry after issuance.
 	// Leave AllowNoExpiry false when setting a limit. Zero disables it.
 	MaxLifetime time.Duration
+
+	// RequireAccessToken enforces the signed JWT access token profile
+	// (RFC 9068). Leave Types nil. Set Issuer and Audience explicitly.
+	// In addition to "at+jwt", require "iat" and nonempty "sub", "jti"
+	// and "client_id". Validate optional scope syntax. The application
+	// still authorizes the request and enforces any proof of possession.
+	RequireAccessToken bool
 }
 
 // Verify checks token and returns it decoded. A refused token gives an
@@ -423,6 +430,8 @@ func (v *Verifier) check() error {
 	switch {
 	case v == nil:
 		return errors.New("jwt: nil Verifier")
+	case v.RequireAccessToken && (v.AnyIssuer || v.AnyAudience || v.AllowNoExpiry || v.Types != nil):
+		return errors.New("jwt: RequireAccessToken requires issuer, audience, expiry and nil Types")
 	case v.MaxLifetime < 0:
 		return errors.New("jwt: Verifier.MaxLifetime must be non-negative")
 	case v.MaxLifetime > 0 && v.AllowNoExpiry:
@@ -445,6 +454,9 @@ func (v *Verifier) algorithms() []jwa.Algorithm {
 }
 
 func (v *Verifier) types() []string {
+	if v.RequireAccessToken {
+		return []string{"at+jwt"}
+	}
 	if v.Types == nil {
 		return []string{"", string(Type)}
 	}
@@ -484,10 +496,10 @@ func (v *Verifier) checkTimes(claims map[string]any) error {
 	if hasIssuedAt && now.Add(leeway).Before(issuedAt) {
 		return fmt.Errorf("%w: %w: issued in the future at %s", ErrInvalidToken, ErrNotYetValid, issuedAt.UTC().Format(time.RFC3339))
 	}
+	if !hasIssuedAt && (v.RequireAccessToken || v.MaxLifetime > 0) {
+		return refuse(ErrClaims, "missing %q claim", IssuedAt)
+	}
 	if v.MaxLifetime > 0 {
-		if !hasIssuedAt {
-			return refuse(ErrClaims, "missing %q claim", IssuedAt)
-		}
 		if !expiry.After(issuedAt) || expiry.After(issuedAt.Add(v.MaxLifetime)) {
 			return refuse(ErrClaims, "invalid token lifetime")
 		}
@@ -500,6 +512,18 @@ func (v *Verifier) checkClaims(claims map[string]any) error {
 		if value, present := claims[name]; present {
 			if _, ok := value.(string); !ok {
 				return refuse(ErrClaims, "%q claim is not a string", name)
+			}
+		}
+	}
+	if v.RequireAccessToken {
+		for _, name := range []string{Subject, ID, ClientID} {
+			if value, _ := claims[name].(string); value == "" {
+				return refuse(ErrClaims, "missing or invalid %q claim", name)
+			}
+		}
+		if value, ok := claims[Scope]; ok {
+			if scope, _ := value.(string); !validScope(scope) {
+				return refuse(ErrClaims, "invalid scope claim")
 			}
 		}
 	}
@@ -565,4 +589,17 @@ func typeAccepted(typ string, accepted []string) bool {
 		}
 	}
 	return false
+}
+
+// RFC 6749 §3.3 defines scope as ASCII tokens separated by a single space.
+func validScope(scope string) bool {
+	space := true
+	for i := 0; i < len(scope); i++ {
+		c := scope[i]
+		if c < ' ' || c > '~' || c == '"' || c == '\\' || c == ' ' && space {
+			return false
+		}
+		space = c == ' '
+	}
+	return !space
 }

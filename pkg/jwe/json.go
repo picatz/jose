@@ -1,6 +1,7 @@
 package jwe
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -297,7 +298,8 @@ func supportedKeyManagement(alg jwa.Algorithm) bool {
 // DecryptJSON tries the recipients of j in order with d.Key and returns the plaintext
 // and the index of the recipient that decrypted. A single key is tried
 // against every recipient, so a JWE addressed to several recipients
-// decrypts for each of them with their own key.
+// decrypts for each of them with their own key. A nil message or more
+// than 16 recipients returns [ErrMalformed] before trying any key.
 //
 // Recipients whose "alg" is not allowed by d.Algorithms or is not implemented
 // (RSA1_5, PBES2, A*GCMKW) are skipped; if none remain, Decrypt returns
@@ -314,6 +316,9 @@ func supportedKeyManagement(alg jwa.Algorithm) bool {
 //
 // https://www.rfc-editor.org/rfc/rfc7516#section-5.2
 func (d Decrypter) DecryptJSON(j *JSON) (plaintext []byte, recipient int, err error) {
+	if j == nil || len(j.Recipients) > maxRecipients {
+		return nil, -1, ErrMalformed
+	}
 	key := d.Key
 	if key == nil {
 		return nil, -1, fmt.Errorf("%w: DecryptJSON needs a key", ErrUnsupported)
@@ -369,6 +374,21 @@ func (d Decrypter) DecryptJSON(j *JSON) (plaintext []byte, recipient int, err er
 		return nil, -1, fmt.Errorf("%w: no recipient uses an allowed algorithm", ErrNotAllowed)
 	}
 	return nil, -1, errDecryption
+}
+
+// DecryptJSONWithAAD is like [Decrypter.DecryptJSON] but also requires
+// the external authenticated data to match expected. Supply expected
+// from trusted application state. A nil slice requires an absent "aad"
+// member, while a non-nil empty slice requires an explicit empty member.
+// A mismatch returns nil, -1 and [ErrDecryption].
+func (d Decrypter) DecryptJSONWithAAD(j *JSON, expected []byte) ([]byte, int, error) {
+	if j == nil {
+		return nil, -1, ErrMalformed
+	}
+	if (j.AAD == nil) != (expected == nil) || !bytes.Equal(j.AAD, expected) {
+		return nil, -1, errDecryption
+	}
+	return d.DecryptJSON(j)
 }
 
 // authenticatedData returns the content encryption AAD: the encoded

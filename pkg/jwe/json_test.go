@@ -480,7 +480,7 @@ func TestJSONRefusesInvalidUTF8(t *testing.T) {
 
 // A message with many recipients would make DecryptJSON do one private key
 // operation each, so ParseJSON refuses more than 16 before any crypto.
-func TestParseJSONRecipientLimit(t *testing.T) {
+func TestJSONRecipientLimit(t *testing.T) {
 	kw := make([]byte, 16)
 	for _, tc := range []struct {
 		n    int
@@ -493,6 +493,15 @@ func TestParseJSONRecipientLimit(t *testing.T) {
 		j, err := jwe.EncryptJSON(header.Parameters{header.EncryptionAlgorithm: jwa.A256GCM}, nil, []byte("x"), nil, recipients...)
 		if err != nil {
 			t.Fatal(err)
+		}
+		d := jwe.Decrypter{Key: kw, Algorithms: []jwa.Algorithm{jwa.A128KW}}
+		got, index, err := d.DecryptJSON(j)
+		if tc.want == nil {
+			if err != nil || string(got) != "x" || index != 0 {
+				t.Fatalf("decrypt at limit: %q, %d, %v", got, index, err)
+			}
+		} else if !errors.Is(err, tc.want) || got != nil || index != -1 {
+			t.Fatalf("%d recipients: got %q, %d, %v", tc.n, got, index, err)
 		}
 		wire, err := j.General()
 		if err != nil {
@@ -531,14 +540,40 @@ func TestJSONEmptyAAD(t *testing.T) {
 			if got, _, err := d.DecryptJSON(parsed); err != nil || string(got) != "message" {
 				t.Fatalf("%s: got %q, %v", name, got, err)
 			}
+			for _, expected := range [][]byte{nil, {}, []byte("context"), []byte("another")} {
+				got, index, err := d.DecryptJSONWithAAD(parsed, expected)
+				if (aad == nil) == (expected == nil) && bytes.Equal(aad, expected) {
+					if err != nil || index != 0 || string(got) != "message" {
+						t.Fatalf("%s: matching context: %q, %d, %v", name, got, index, err)
+					}
+				} else if !errors.Is(err, jwe.ErrDecryption) || index != -1 || got != nil {
+					t.Fatalf("%s: unexpected context: %q, %d, %v", name, got, index, err)
+				}
+			}
 			if parsed.AAD == nil {
 				parsed.AAD = []byte{}
 			} else {
 				parsed.AAD = nil
 			}
+			if got, index, err := d.DecryptJSONWithAAD(parsed, parsed.AAD); got != nil || index != -1 || !errors.Is(err, jwe.ErrDecryption) {
+				t.Fatalf("%s: unauthenticated context: %v", name, err)
+			}
 			if _, _, err := d.DecryptJSON(parsed); !errors.Is(err, jwe.ErrDecryption) {
 				t.Fatalf("%s: changing AAD presence: %v", name, err)
 			}
 		}
+	}
+}
+
+func TestNilMessage(t *testing.T) {
+	d := jwe.Decrypter{Key: make([]byte, 32), Algorithms: []jwa.Algorithm{jwa.Direct}}
+	if p, err := d.DecryptMessage(nil); p != nil || !errors.Is(err, jwe.ErrMalformed) {
+		t.Fatalf("compact: %q %v", p, err)
+	}
+	if p, i, err := d.DecryptJSON(nil); p != nil || i != -1 || !errors.Is(err, jwe.ErrMalformed) {
+		t.Fatalf("JSON: %q %d %v", p, i, err)
+	}
+	if p, i, err := d.DecryptJSONWithAAD(nil, nil); p != nil || i != -1 || !errors.Is(err, jwe.ErrMalformed) {
+		t.Fatalf("JSON with AAD: %q %d %v", p, i, err)
 	}
 }

@@ -199,6 +199,11 @@ func TestKeysSlowRefetchDoesNotBlockCachedKid(t *testing.T) {
 	})
 }
 
+func rotatedResponse() *http.Response {
+	const body = `{"keys":[{"kid":"two","kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}]}`
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}
+}
+
 func TestConcurrentRotation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls atomic.Int32
@@ -212,8 +217,7 @@ func TestConcurrentRotation(t *testing.T) {
 			case <-r.Context().Done():
 				return nil, r.Context().Err()
 			}
-			const body = `{"keys":[{"kid":"two","kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}]}`
-			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			return rotatedResponse(), nil
 		})}}
 		canceled, cancel := context.WithCancel(t.Context())
 		cancel()
@@ -259,6 +263,83 @@ func TestConcurrentRotation(t *testing.T) {
 		}
 		if calls.Load() != 2 || source.Status().Refreshing || !source.Status().LastSuccess.Equal(start) {
 			t.Fatalf("calls %d, status %+v", calls.Load(), source.Status())
+		}
+	})
+}
+
+func TestInvalidateDuringFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		release := make(chan struct{})
+		var first context.Context
+		source := &jwkhttp.Keys{URL: "https://issuer.example/keys", Client: &http.Client{Transport: fetchFunc(func(r *http.Request) (*http.Response, error) {
+			switch calls.Add(1) {
+			case 1:
+				first = r.Context()
+				<-release // Simulate a late response despite cancellation.
+				return keyResponse(), nil
+			case 2:
+				return rotatedResponse(), nil
+			default:
+				return nil, errors.New("unexpected fetch")
+			}
+		})}}
+		const n = 16
+		results := make(chan error, n)
+		for range n {
+			go func() {
+				keys, err := source.Keys(t.Context(), "one")
+				if len(keys) != 0 {
+					t.Error("received retired key")
+				}
+				results <- err
+			}()
+		}
+		synctest.Wait()
+		source.Invalidate()
+		if first == nil || first.Err() == nil {
+			t.Error("old request not canceled")
+		}
+		for range n {
+			if err := <-results; err != nil {
+				t.Error(err)
+			}
+		}
+		close(release)
+		synctest.Wait()
+		keys, err := source.Keys(t.Context(), "")
+		if err != nil || len(keys) != 1 || keys[0].ID != "two" || calls.Load() != 2 || source.Status().LastError != nil {
+			t.Fatalf("keys=%v err=%v fetches=%d status=%+v", keys, err, calls.Load(), source.Status())
+		}
+	})
+}
+
+func TestInvalidateDuringOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		source := &jwkhttp.Keys{URL: "https://issuer.example/keys", Client: &http.Client{Transport: fetchFunc(func(*http.Request) (*http.Response, error) {
+			calls++
+			if calls == 2 {
+				return nil, errors.New("offline")
+			}
+			return keyResponse(), nil
+		})}}
+		if _, err := source.Keys(t.Context(), "one"); err != nil {
+			t.Fatal(err)
+		}
+		source.Invalidate()
+		source.Invalidate()
+		if source.Status() != (jwkhttp.CacheStatus{}) || calls != 1 {
+			t.Fatal("expected empty, idle cache")
+		}
+		for range 2 {
+			if keys, err := source.Keys(t.Context(), "one"); len(keys) != 0 || !errors.Is(err, jwkhttp.ErrFetch) {
+				t.Fatalf("outage: %v %v", keys, err)
+			}
+		}
+		time.Sleep(jwkhttp.DefaultRefetchInterval)
+		if keys, err := source.Keys(t.Context(), "one"); err != nil || len(keys) != 1 || calls != 3 {
+			t.Fatalf("recovery: %v %v calls=%d", keys, err, calls)
 		}
 	})
 }

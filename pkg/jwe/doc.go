@@ -30,12 +30,16 @@
 //
 // A [Decrypter] bundles the recipient's key with the policy (allowed
 // algorithms and understood "crit" extensions) for [Decrypter.Decrypt]
-// (compact) and [Decrypter.DecryptJSON] (JSON Serialization). Every
-// decryption failure after the structure is accepted returns the same
-// [ErrDecryption], so the error is no oracle for the key or the content.
-// A JSON Serialization may carry at most 16 recipients, because each one
-// costs a private key operation; [ParseJSON] refuses more with
-// [ErrMalformed].
+// (compact) and [Decrypter.DecryptJSON] (JSON Serialization). Key and
+// authentication failures return [ErrDecryption]. Malformed messages and
+// disallowed algorithms can return distinct errors.
+// Limit input bytes before parsing. [ParseJSON] and [Decrypter.DecryptJSON]
+// accept at most 16 recipients because each may require a private key
+// operation. Both return [ErrMalformed] above that limit.
+//
+// When a JSON message belongs to a particular resource, supply its public
+// identifier to [Decrypter.DecryptJSONWithAAD]. Derive the expected value
+// independently of the message. Unprotected headers are routing hints.
 //
 // # Keys
 //
@@ -53,8 +57,9 @@
 // anyone holding the recipient's public key can produce a valid JWE. Sign
 // first when the sender matters.
 //
-// Nested JWTs (a JWE whose "cty" is "JWT" and whose plaintext is a signed
-// JWT, RFC 7519 §5.2) are out of scope: this package returns the plaintext
-// and leaves any further parsing, such as passing it to a jwt.Verifier, to
-// the caller.
+// For a signed JWT inside a JWE, require "cty" to be "JWT" in the protected
+// header and verify the plaintext with [jwt.Verifier] before using any
+// claims. See the nested JWT example on [Decrypter].
+//
+// [jwt.Verifier]: https://pkg.go.dev/github.com/picatz/jose/pkg/jwt#Verifier
 package jwe

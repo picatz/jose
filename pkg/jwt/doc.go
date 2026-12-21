@@ -38,7 +38,16 @@
 // [ErrKeysUnavailable], which is not a refusal and does not wrap
 // [ErrInvalidToken], so a server can retry rather than answer 401.
 //
-// Listing several algorithms in [Verifier.Algorithms] permits any one of them.
+// Set [Verifier.Algorithms] from trusted configuration. With one allowed
+// algorithm, a fixed key needs no additional restriction. When accepting
+// several algorithms, set [Key.Algorithm] on each key so a key valid for
+// multiple schemes (such as RSA) is used only for its intended scheme.
+// A key cannot enable an algorithm outside the verifier's allowlist.
+// Keep symmetric secrets and asymmetric public keys in separate policies.
+//
+// For signed OAuth access tokens, set [Verifier.RequireAccessToken] and
+// leave [Verifier.Types] nil. This checks the RFC 9068 profile including
+// the syntax of "scope". Check the permissions for each resource separately.
 //
 // # Keys
 //
@@ -77,10 +86,11 @@
 //
 // # Scope
 //
-// Nested JWTs (a JWT carried as the payload of a JWS or JWE, with "cty":
-// "JWT", [RFC 7519 §5.2]) are out of scope: this package neither creates nor
-// unwraps them, and a [Verifier] does not decrypt.
+// For a signed JWT inside a JWE, decrypt the outer message first and
+// check its protected "cty" ([RFC 7519 §5.2]). Pass only the inner JWT
+// to [Verifier.Verify]. See the [nested JWT example].
 //
+// [nested JWT example]: https://pkg.go.dev/github.com/picatz/jose/pkg/jwe#example-Decrypter-NestedJWT
 // [RFC 7519]: https://www.rfc-editor.org/rfc/rfc7519.html
 // [RFC 7519 §5.2]: https://www.rfc-editor.org/rfc/rfc7519.html#section-5.2
 // [RFC 7519 §6]: https://www.rfc-editor.org/rfc/rfc7519.html#section-6

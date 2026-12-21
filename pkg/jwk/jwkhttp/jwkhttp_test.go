@@ -389,6 +389,7 @@ func TestCacheURLBinding(t *testing.T) {
 	if _, err := source.Keys(t.Context(), "same"); err != nil {
 		t.Fatal(err)
 	}
+	source.Invalidate()
 	source.URL = b.URL
 	if keys, err := source.Keys(t.Context(), "same"); len(keys) != 0 || !errors.Is(err, ErrURLChanged) || b.hits.Load() != 0 {
 		t.Fatalf("changed issuer: %v, %v", keys, err)
@@ -423,5 +424,65 @@ func TestCacheStatusAndStaleErrors(t *testing.T) {
 	}
 	if status := source.Status(); status.LastError != nil || !status.LastSuccess.Equal(c.now()) {
 		t.Fatalf("recovered: %+v", status)
+	}
+}
+
+func TestIndexedRotation(t *testing.T) {
+	ids := strings.Fields("a b c d e f g h i j k l")
+	server := newJWKSServer(t, ids...)
+	k, clock := newKeys(server)
+	lookup := func(id string, want ...string) {
+		t.Helper()
+		got, err := k.Keys(t.Context(), id)
+		if err != nil || len(got) != len(want) {
+			t.Fatalf("lookup %q: %v, %v, want %v", id, got, err, want)
+		}
+		for i, key := range got {
+			if key.ID != want[i] {
+				t.Fatalf("lookup %q: key %d = %q, want %q", id, i, key.ID, want[i])
+			}
+			got[i].ID = "caller mutation"
+		}
+	}
+	lookup("l", "l")
+	lookup("l", "l")
+	lookup("unknown")
+	lookup("", ids...)
+	clock.advance(DefaultRefetchInterval)
+	lookup("a", "a")
+	if n := server.hits.Load(); n != 1 {
+		t.Fatalf("cache hit refreshed %d times", n)
+	}
+	server.setKeys(t, append(ids[1:], "new")...)
+	lookup("new", "new")
+	lookup("a")
+	server.set("", http.StatusServiceUnavailable)
+	clock.advance(DefaultTTL)
+	lookup("new", "new")
+	if got, err := k.Keys(t.Context(), "absent"); len(got) != 0 || !errors.Is(err, ErrFetch) {
+		t.Fatalf("indexed miss during outage: %v, %v", got, err)
+	}
+	server.setKeys(t, "single")
+	k.Invalidate()
+	lookup("new")
+	lookup("single", "single")
+}
+
+func TestIndexPreservesUnnamedCandidates(t *testing.T) {
+	server := newJWKSServer(t, strings.Fields("a b c d e f g h i j")...)
+	set, err := FetchSet(t.Context(), server.URL, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(set.Keys[0], jwk.KeyID)
+	body, err := json.Marshal(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.set(string(body), http.StatusOK)
+	k, _ := newKeys(server)
+	keys, err := k.Keys(t.Context(), "j")
+	if err != nil || len(keys) != 2 || keys[0].ID != "" || keys[1].ID != "j" {
+		t.Fatalf("unnamed candidate: %v, %v", keys, err)
 	}
 }
